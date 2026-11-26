@@ -62,9 +62,11 @@ OBJ_DIR     := build
 LIB_DIR     := lib
 
 OBJS        := $(OBJ_DIR)/gpu_spline_kernel.o \
+               $(OBJ_DIR)/gpu_hadron_tensor_kernel.o \
                $(OBJ_DIR)/spline_loader.o \
                $(OBJ_DIR)/gpu_spline_engine.o \
                $(OBJ_DIR)/gpu_spline_c_api.o \
+               $(OBJ_DIR)/hadron_tensor_loader.o \
                $(OBJ_DIR)/gpu_status.o
 
 TARGET_LIB  := $(LIB_DIR)/libgpuspline.so
@@ -86,6 +88,9 @@ dirs:
 $(OBJ_DIR)/gpu_spline_kernel.o: src/gpu_spline_kernel.cu
 	$(DEVCC) $(NVCCFLAGS) -c $< -o $@
 
+$(OBJ_DIR)/gpu_hadron_tensor_kernel.o: src/gpu_hadron_tensor_kernel.cu
+	$(DEVCC) $(NVCCFLAGS) -c $< -o $@
+
 # Host C++ compilation
 $(OBJ_DIR)/spline_loader.o: src/spline_loader.cpp
 	$(CXX) $(CXXFLAGS) -c $< -o $@
@@ -94,6 +99,9 @@ $(OBJ_DIR)/gpu_spline_engine.o: src/gpu_spline_engine.cpp
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 $(OBJ_DIR)/gpu_spline_c_api.o: src/gpu_spline_c_api.cpp
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(OBJ_DIR)/hadron_tensor_loader.o: src/hadron_tensor_loader.cpp
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 $(OBJ_DIR)/gpu_status.o: src/gpu_status.cpp

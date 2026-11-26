@@ -106,11 +106,11 @@ physics-neutrino-scattering-modes: framework physics-nuclear-environment physics
 	cd ${GENIE}/src/Physics/HELepton/EventGen                &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/InverseBetaDecay/XSection        &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/InverseBetaDecay/EventGen        &&  $(MAKE) &&   \
+	cd ${GENIE}/src/Physics/QuasiElastic/XSection            &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/Multinucleon/XSection            &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/Multinucleon/EventGen            &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/NuElectron/XSection              &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/NuElectron/EventGen              &&  $(MAKE) &&   \
-	cd ${GENIE}/src/Physics/QuasiElastic/XSection            &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/QuasiElastic/EventGen            &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/Resonance/XSection               &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/Resonance/EventGen               &&  $(MAKE) &&   \

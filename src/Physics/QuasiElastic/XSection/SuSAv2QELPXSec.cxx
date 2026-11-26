@@ -115,25 +115,25 @@ double SuSAv2QELPXSec::XSec(const Interaction* interaction,
 		// CRPA/HF tensors having q0 dependent binning, so are split
 		// CRPA
 		if (modelConfig == kMd_CRPA || modelConfig == kMd_CRPASuSAv2Hybrid){
-			if(Q0<0.060) tensor_type_crpa = kHT_QE_CRPA_Low;
-			else if(Q0<0.150) tensor_type_crpa = kHT_QE_CRPA_Medium;
+			if(Q0<kLowTableEnd) tensor_type_crpa = kHT_QE_CRPA_Low;
+			else if(Q0<kMediumTableEnd) tensor_type_crpa = kHT_QE_CRPA_Medium;
 			else tensor_type_crpa = kHT_QE_CRPA_High;
 		}
 		// Hartree-Fock
 		if (modelConfig == kMd_HF || modelConfig == kMd_HFSuSAv2Hybrid){
-			if(Q0<0.060) tensor_type_crpa = kHT_QE_HF_Low;
-			else if(Q0<0.150) tensor_type_crpa = kHT_QE_HF_Medium;
+			if(Q0<kLowTableEnd) tensor_type_crpa = kHT_QE_HF_Low;
+			else if(Q0<kMediumTableEnd) tensor_type_crpa = kHT_QE_HF_Medium;
 			else tensor_type_crpa = kHT_QE_HF_High;
 		}
 		if (modelConfig == kMd_CRPAPW || modelConfig == kMd_CRPAPWSuSAv2Hybrid){
-			if(Q0<0.060) tensor_type_crpa = kHT_QE_CRPAPW_Low;
-			else if(Q0<0.150) tensor_type_crpa = kHT_QE_CRPAPW_Medium;
+			if(Q0<kLowTableEnd) tensor_type_crpa = kHT_QE_CRPAPW_Low;
+			else if(Q0<kMediumTableEnd) tensor_type_crpa = kHT_QE_CRPAPW_Medium;
 			else tensor_type_crpa = kHT_QE_CRPAPW_High;
 		}
 		// Hartree-Fock
 		if (modelConfig == kMd_HFPW || modelConfig == kMd_HFPWSuSAv2Hybrid){
-			if(Q0<0.060) tensor_type_crpa = kHT_QE_HFPW_Low;
-			else if(Q0<0.150) tensor_type_crpa = kHT_QE_HFPW_Medium;
+			if(Q0<kLowTableEnd) tensor_type_crpa = kHT_QE_HFPW_Low;
+			else if(Q0<kMediumTableEnd) tensor_type_crpa = kHT_QE_HFPW_Medium;
 			else tensor_type_crpa = kHT_QE_HFPW_High;
 		}
 	}
@@ -149,25 +149,25 @@ double SuSAv2QELPXSec::XSec(const Interaction* interaction,
 		// CRPA tensors having q0 dependent binning, so are split:
 		//CRPA
 		if (modelConfig == kMd_CRPA || modelConfig == kMd_CRPASuSAv2Hybrid){
-			if(Q0<0.060) tensor_type_crpa = kHT_QE_CRPA_anu_Low;
-			else if(Q0<0.150) tensor_type_crpa = kHT_QE_CRPA_anu_Medium;
+			if(Q0<kLowTableEnd) tensor_type_crpa = kHT_QE_CRPA_anu_Low;
+			else if(Q0<kMediumTableEnd) tensor_type_crpa = kHT_QE_CRPA_anu_Medium;
 			else tensor_type_crpa = kHT_QE_CRPA_anu_High;
 		}
 		// Hartree-Fock
 		if (modelConfig == kMd_HF || modelConfig == kMd_HFSuSAv2Hybrid){
-			if(Q0<0.060) tensor_type_crpa = kHT_QE_HF_anu_Low;
-			else if(Q0<0.150) tensor_type_crpa = kHT_QE_HF_anu_Medium;
+			if(Q0<kLowTableEnd) tensor_type_crpa = kHT_QE_HF_anu_Low;
+			else if(Q0<kMediumTableEnd) tensor_type_crpa = kHT_QE_HF_anu_Medium;
 			else tensor_type_crpa = kHT_QE_HF_anu_High;
 		}
 		if (modelConfig == kMd_CRPAPW || modelConfig == kMd_CRPAPWSuSAv2Hybrid){
-			if(Q0<0.060) tensor_type_crpa = kHT_QE_CRPAPW_anu_Low;
-			else if(Q0<0.150) tensor_type_crpa = kHT_QE_CRPAPW_anu_Medium;
+			if(Q0<kLowTableEnd) tensor_type_crpa = kHT_QE_CRPAPW_anu_Low;
+			else if(Q0<kMediumTableEnd) tensor_type_crpa = kHT_QE_CRPAPW_anu_Medium;
 			else tensor_type_crpa = kHT_QE_CRPAPW_anu_High;
 		}
 		// Hartree-Fock
 		if (modelConfig == kMd_HFPW || modelConfig == kMd_HFPWSuSAv2Hybrid){
-			if(Q0<0.060) tensor_type_crpa = kHT_QE_HFPW_anu_Low;
-			else if(Q0<0.150) tensor_type_crpa = kHT_QE_HFPW_anu_Medium;
+			if(Q0<kLowTableEnd) tensor_type_crpa = kHT_QE_HFPW_anu_Low;
+			else if(Q0<kMediumTableEnd) tensor_type_crpa = kHT_QE_HFPW_anu_Medium;
 			else tensor_type_crpa = kHT_QE_HFPW_anu_High;
 		}
 	}
@@ -551,6 +551,20 @@ double SuSAv2QELPXSec::XSecScaling(double xsec, const Interaction* interaction, 
 }
 
 //_________________________________________________________________________
+double SuSAv2QELPXSec::ScalingFactor(const Interaction& interaction) const
+{
+	int target_pdg = interaction.InitState().Tgt().Pdg();
+	int tensor_pdg = kPdgTgtC12;
+	bool need_to_scale = (target_pdg != tensor_pdg);
+
+	double scale = XSecScaling(1.0, &interaction, target_pdg, tensor_pdg, need_to_scale);
+	if (interaction.ProcInfo().IsWeakCC()) scale *= fXSecCCScale;
+	else if (interaction.ProcInfo().IsWeakNC()) scale *= fXSecNCScale;
+	else if (interaction.ProcInfo().IsEM()) scale *= fXSecEMScale;
+	return scale;
+}
+
+//_________________________________________________________________________
 double SuSAv2QELPXSec::Integral(const Interaction* interaction) const
 {
 	double xsec = fXSecIntegrator->Integrate(this, interaction);
@@ -664,4 +678,83 @@ void SuSAv2QELPXSec::LoadConfig(void)
 		exit(78) ;
 	}
 
+}
+//_________________________________________________________________________
+bool SuSAv2QELPXSec::IsSuSAv2() const
+{
+	return (modelConfig == kMd_SuSAv2);
+}
+//_________________________________________________________________________
+double SuSAv2QELPXSec::Qvalue(const Interaction & interaction) const
+{
+	int target_pdg = interaction.InitState().Tgt().Pdg();
+	int probe_pdg = interaction.InitState().ProbePdg();
+	int tensor_pdg_susa = kPdgTgtC12;
+	int A_request = pdg::IonPdgCodeToA(target_pdg);
+	int Z_request = pdg::IonPdgCodeToZ(target_pdg);
+
+	double Eb_tgt = 0;
+	double Eb_ten_susa = 0;
+
+	if ( A_request <= 4 ) {
+		Eb_tgt = fEbHe;
+		tensor_pdg_susa = kPdgTgtC12;
+		Eb_ten_susa = fEbC;
+	}
+	else if (A_request < 9) {
+		Eb_tgt = fEbLi;
+		tensor_pdg_susa = kPdgTgtC12;
+		Eb_ten_susa = fEbC;
+	}
+	else if (A_request >= 9 && A_request < 15) {
+		Eb_tgt = fEbC;
+		tensor_pdg_susa = kPdgTgtC12;
+		Eb_ten_susa = fEbC;
+	}
+	else if(A_request >= 15 && A_request < 22) {
+		Eb_tgt = fEbO;
+		tensor_pdg_susa = kPdgTgtC12;
+		Eb_ten_susa = fEbC;
+	}
+	else if(A_request == 40 && Z_request == 18) {
+		Eb_tgt = fEbAr;
+		tensor_pdg_susa = kPdgTgtC12;
+		Eb_ten_susa = fEbC;
+	}
+	else if(A_request >= 22 && A_request < 40) {
+		Eb_tgt = fEbMg;
+		tensor_pdg_susa = kPdgTgtC12;
+		Eb_ten_susa = fEbC;
+	}
+	else if(A_request >= 40 && A_request < 56) {
+		Eb_tgt = fEbAr;
+		tensor_pdg_susa = kPdgTgtC12;
+		Eb_ten_susa = fEbC;
+	}
+	else if(A_request >= 56 && A_request < 119) {
+		Eb_tgt = fEbFe;
+		tensor_pdg_susa = kPdgTgtC12;
+		Eb_ten_susa = fEbC;
+	}
+	else if(A_request >= 119 && A_request < 206) {
+		Eb_tgt = fEbSn;
+		tensor_pdg_susa = kPdgTgtC12;
+		Eb_ten_susa = fEbC;
+	}
+	else if(A_request >= 206) {
+		Eb_tgt = fEbPb;
+		tensor_pdg_susa = kPdgTgtC12;
+		Eb_ten_susa = fEbC;
+	}
+
+	double Delta_Q_value_susa = Eb_tgt - Eb_ten_susa;
+
+	if ( fQvalueShifter ) {
+		double tensor_Q_value_susa = genie::utils::mec::Qvalue(tensor_pdg_susa, probe_pdg);
+		double total_Q_value_susa = tensor_Q_value_susa + Delta_Q_value_susa;
+		double Q_value_shift_susa = total_Q_value_susa * fQvalueShifter->Shift( interaction.InitState().Tgt() );
+		Delta_Q_value_susa += Q_value_shift_susa;
+	}
+
+	return Delta_Q_value_susa;
 }

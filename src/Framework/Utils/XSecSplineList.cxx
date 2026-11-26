@@ -28,6 +28,10 @@
 #include "Framework/EventGen/XSecAlgorithmI.h"
 #include "Framework/Conventions/Units.h"
 #include "Framework/Conventions/GBuild.h"
+#ifdef __GENIE_GPU_ENABLED__
+#include "gpu_spline/gpu_status.h"
+#include "gpu_spline/gpu_hadron_tensor.h"
+#endif
 #include "Framework/Messenger/Messenger.h"
 #include "Framework/Numerical/Spline.h"
 #include "Framework/Utils/StringUtils.h"
@@ -237,6 +241,11 @@ void XSecSplineList::CreateSpline(const XSecAlgorithmI * alg,
   // Compute cross sections for the input interaction at the selected
   // set of energies
   //
+#ifdef __GENIE_GPU_ENABLED__
+  const bool report_gpu = gpuspline::GpuHadronTensor::IsGpuRequested();
+  int knots_with_device_work = 0;
+  const auto integral_start = gpu_spline::DeviceIntegralCount();
+#endif
   double pr_mass = interaction->InitStatePtr()->Probe()->Mass();
   for (int i = 0; i < nknots; i++) {
     TLorentzVector p4(0,0,E[i],E[i]);
@@ -249,7 +258,13 @@ void XSecSplineList::CreateSpline(const XSecAlgorithmI * alg,
 
     steady_clock::time_point start = steady_clock::now();
 
+#ifdef __GENIE_GPU_ENABLED__
+    const auto before = report_gpu ? gpu_spline::DeviceIntegralCount() : 0;
+#endif
     xsec[i] = TMath::Max(alg->Integral(interaction), 0.);
+#ifdef __GENIE_GPU_ENABLED__
+    if (report_gpu && gpu_spline::DeviceIntegralCount() != before) ++knots_with_device_work;
+#endif
 
     steady_clock::time_point end = steady_clock::now();
 
@@ -268,6 +283,14 @@ void XSecSplineList::CreateSpline(const XSecAlgorithmI * alg,
     }
 
   }
+
+#ifdef __GENIE_GPU_ENABLED__
+  if (report_gpu) {
+    SLOG("XSecSplLst", pNOTICE) << "GPU spline coverage " << key << " | "
+      << knots_with_device_work << "/" << nknots << " knot calls with converged GPU work, "
+      << gpu_spline::DeviceIntegralCount()-integral_start << " device subintegral groups";
+  }
+#endif
 
   // Warn about odd case of decreasing cross section
   //    but allow for small variation due to integration errors

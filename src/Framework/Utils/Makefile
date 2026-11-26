@@ -21,6 +21,11 @@ EXTRA_EXT_LIBS    = $(XML_LIBRARIES) $(ROOT_LIBRARIES) -L$(GENIE_LIB_PATH) -lGFw
 all     : rootcint lib lib-link
 install : install-inc install-lib
 
+ifeq ($(strip $(GOPT_ENABLE_GPU)),YES)
+EXTRA_EXT_LIBS += $(GPUSPLINE_LIBS)
+endif
+XSecSplineList.o: $(GENIE)/src/make/Make.config
+
 # Include standard package makefile targets
 #
 include $(GENIE)/src/make/Make.std-package-targets
