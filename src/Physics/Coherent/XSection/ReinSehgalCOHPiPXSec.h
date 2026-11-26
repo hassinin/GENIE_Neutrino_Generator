@@ -55,6 +55,7 @@ public:
   void Configure(string config);
 
 private:
+  friend class COHXSec;
   void LoadConfig(void);
 
   //-- private data members loaded from config Registry or set to defaults

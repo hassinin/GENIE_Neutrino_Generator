@@ -31,6 +31,7 @@
 namespace genie {
 
   class XSecIntegratorI;
+  struct CoherentPionIntegral;
 
   class BergerSehgalCOHPiPXSec2015 : public XSecAlgorithmI {
 
@@ -50,6 +51,8 @@ namespace genie {
       void Configure(string config);
 
     private:
+      friend class COHXSec;
+      double Differential(const Interaction*, KinePhaseSpace_t, CoherentPionIntegral*) const;
       void LoadConfig(void);
 
       double ExactKinematicTerm(const Interaction * i) const;

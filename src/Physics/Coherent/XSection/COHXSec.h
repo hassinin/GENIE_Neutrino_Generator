@@ -23,6 +23,8 @@
 
 namespace genie {
 
+  class BergerSehgalCOHPiPXSec2015;
+
   class COHXSec : public XSecIntegratorI {
 
     public:
@@ -40,6 +42,8 @@ namespace genie {
 
     private:
       void LoadConfig (void);
+      bool PionRowIntegral(const XSecAlgorithmI&, const Interaction&, double&) const;
+      bool BergerPionIntegral(const BergerSehgalCOHPiPXSec2015&, const Interaction&, double&) const;
 
       double fQ2Min;  ///< lower bound of integration for Q^2 in Berger-Sehgal Model
       double fQ2Max;  ///< upper bound of integration for Q^2 in Berger-Sehgal Model

@@ -48,6 +48,7 @@ namespace genie {
       void Configure(string config);
 
     private:
+  friend class COHXSec;
       void LoadConfig(void);
 
       double ExactKinematicTerm(const Interaction * i) const;

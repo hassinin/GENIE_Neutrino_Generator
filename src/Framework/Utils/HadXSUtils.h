@@ -18,6 +18,8 @@
 #ifndef _HADXS_UTILS_H_
 #define _HADXS_UTILS_H_
 
+#include <array>
+
 namespace genie {
 namespace utils {
 
@@ -80,6 +82,8 @@ namespace hadxs
     double InelasticPionNucleonXSec (double Epion, bool isChargedPion=true);
     double TotalPionNucleonXSec     (double Epion, bool isChargedPion=true);
     double PionNucleonXSec     (double Epion, bool get_total, bool isChargedPion=true);
+    const std::array<double,13>& PionNucleusEnergyBins();
+    void PionNucleusExponents(double tpi, double pstar, double A, double amplitude[2], double slope[2]);
     //Pion-Nucleus xsec extrapolated from pion-Carbon data
     int    PionNucleusXSec(double tpi, double ppistar, double t_new, double A, double &tpilow, double &siglow, double &tpihigh, double &sighigh);
                            //Input: the pion kinetic energy,

@@ -8,6 +8,7 @@
 //____________________________________________________________________________
 
 #include <TMath.h>
+#include "Physics/Coherent/XSection/CoherentPionIntegral.h"
 
 #include "Framework/Algorithm/AlgConfigPool.h"
 #include "Physics/XSectionIntegration/XSecIntegratorI.h"
@@ -46,6 +47,12 @@ BergerSehgalCOHPiPXSec2015::~BergerSehgalCOHPiPXSec2015()
 //____________________________________________________________________________
 double BergerSehgalCOHPiPXSec2015::XSec(
     const Interaction * interaction, KinePhaseSpace_t kps) const
+{
+  return Differential(interaction, kps, nullptr);
+}
+
+double BergerSehgalCOHPiPXSec2015::Differential(const Interaction * interaction,
+    KinePhaseSpace_t kps, CoherentPionIntegral * integral) const
 {
   // Here we are following PRD 79, 053003 (2009) by Berger and Sehgal
   // This method computes the differential cross section represented
@@ -143,27 +150,40 @@ double BergerSehgalCOHPiPXSec2015::XSec(
   double t_itt       = TMath::Exp(logt);
   double t_width     = 0.0;
 
-  for (double t_step = 0; t_step<tstep; t_step++) {
+  if (integral) {
+    integral->log_min = log(tmin);
+    integral->log_step = logt_step;
+    if (tpi <= 1. && !fRSPionXSec) {
+      hadxs::berger::PionNucleusExponents(tpi, ppistar, A, integral->amplitude, integral->slope);
+      dsig = front * Ga2 * units::mb / (2. * ppistar * ppistar);
+    } else {
+      integral->amplitude[0] = RS_factor;
+      integral->slope[0] = b;
+      dsig = front * Ga2;
+    }
+  } else {
+    for (double t_step = 0; t_step<tstep; t_step++) {
 
-    logt = logt + logt_step;
-    t_itt = TMath::Exp(logt);
-    t_width = t_itt*logt_step;
+      logt = logt + logt_step;
+      t_itt = TMath::Exp(logt);
+      t_width = t_itt*logt_step;
 
-    if (tpi <= 1.0 && fRSPionXSec == false) {
-      xsec_stat =  utils::hadxs::berger::PionNucleusXSec(tpi, ppistar, t_itt, A, tpilow, siglow, tpihigh, sighigh);
-      if(xsec_stat){
-        LOG("BergerSehgalCohPi", pERROR) << "Call to PionNucleusXSec code failed - return xsec of 0.0";
-        return 0.0;
+      if (tpi <= 1.0 && fRSPionXSec == false) {
+        xsec_stat =  utils::hadxs::berger::PionNucleusXSec(tpi, ppistar, t_itt, A, tpilow, siglow, tpihigh, sighigh);
+        if(xsec_stat){
+          LOG("BergerSehgalCohPi", pERROR) << "Call to PionNucleusXSec code failed - return xsec of 0.0";
+          return 0.0;
+        }
+        dsigdzfit = siglow + (sighigh - siglow) * (tpi - tpilow) / (tpihigh - tpilow);
+        dsigdtfit = dsigdzfit / (2.0 * ppistar * ppistar);
+        // we are handed a cross section in mb, need to convert it to GeV^{-2}
+        dsig +=   1.0  * front * Ga2 * t_width * dsigdtfit * units::mb;
       }
-      dsigdzfit = siglow + (sighigh - siglow) * (tpi - tpilow) / (tpihigh - tpilow);
-      dsigdtfit = dsigdzfit / (2.0 * ppistar * ppistar);
-      // we are handed a cross section in mb, need to convert it to GeV^{-2}
-      dsig +=   1.0  * front * Ga2 * t_width * dsigdtfit * units::mb;
-    }
-    else {
-      dsig += /*factor **/ front * Ga2 * t_width * RS_factor * exp(-1.0*b*t_itt);
-    }
+      else {
+        dsig += /*factor **/ front * Ga2 * t_width * RS_factor * exp(-1.0*b*t_itt);
+      }
 
+    }
   }
   xsec = dsig;
 
@@ -212,6 +232,7 @@ double BergerSehgalCOHPiPXSec2015::XSec(
     double J = utils::kinematics::Jacobian(interaction,kPSQ2yfE, kps);
     xsec *= J;
   }
+  if (integral) integral->scale = xsec;
   return xsec;
 }
 //____________________________________________________________________________

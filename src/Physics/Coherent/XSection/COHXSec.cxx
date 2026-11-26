@@ -15,6 +15,10 @@
 
 #include "Framework/Algorithm/AlgConfigPool.h"
 #include "Framework/Conventions/GBuild.h"
+#ifdef __GENIE_GPU_ENABLED__
+#include "Physics/Coherent/XSection/BergerSehgalCOHPiPXSec2015.h"
+#include <typeinfo>
+#endif
 #include "Framework/Conventions/Constants.h"
 #include "Framework/Conventions/Controls.h"
 #include "Framework/Conventions/Units.h"
@@ -58,6 +62,16 @@ double COHXSec::Integrate(
      LOG("COHXSec", pDEBUG)  << "*** Below energy threshold";
      return 0;
   }
+#ifdef __GENIE_GPU_ENABLED__
+  if (typeid(*model) == typeid(BergerSehgalCOHPiPXSec2015)) {
+    double total;
+    if (BergerPionIntegral(static_cast<const BergerSehgalCOHPiPXSec2015&>(*model), *in, total))
+      return total;
+  } else {
+    double total;
+    if (PionRowIntegral(*model,*in,total)) return total;
+  }
+#endif
   Range1D_t xl = kps.Limits(kKVx);
   Range1D_t yl = kps.Limits(kKVy);
   Range1D_t Q2l;

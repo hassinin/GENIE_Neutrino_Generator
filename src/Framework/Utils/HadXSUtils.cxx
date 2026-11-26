@@ -201,24 +201,49 @@ double genie::utils::hadxs::berger::PionNucleonXSec(double Epion, bool get_total
   return (output * units::mb);
 }
 //____________________________________________________________________________
+namespace {
+  constexpr std::array<double,13> binedges = {0.000, 0.076, 0.080, 0.100, 0.148, 0.162, 0.226, 0.486, 0.584, 0.662, 0.766, 0.870, 1.000};
+  constexpr double parones[13]  = {0.0, 11600.0, 14700.0, 18300.0, 21300.0, 22400.0, 16400.0, 5730.0, 4610.0, 4570.0, 4930.0, 5140.0, 5140.0};
+  constexpr double partwos[13]  = {0.0, 116.0, 109.0, 89.8, 91.0, 89.2, 80.8, 54.6, 55.2, 58.4, 60.5, 62.2, 62.2};
+  constexpr double factors[13]  = {0.0, 0.1612, 0.1662, 0.1906, 0.2452, 0.2604, 0.3273, 0.5784, 0.6682, 0.7384, 0.8304, 0.9206, 0.9206};
+
+int pionBin(double tpi)
+{
+  int high = 1;
+  while (high < 12 && tpi > binedges[high]) ++high;
+  return high - 1;
+}
+}
+
+const std::array<double,13>& genie::utils::hadxs::berger::PionNucleusEnergyBins()
+{
+  return binedges;
+}
+
+// Factor the same pion-carbon fit into the two exponentials in |t|.
+// The native differential calculation and batched integration share the data.
+void genie::utils::hadxs::berger::PionNucleusExponents(
+    double tpi, double pstar, double A, double amplitude[2], double slope[2])
+{
+  const int low = pionBin(tpi);
+  const double fraction = (tpi - binedges[low]) / (binedges[low+1] - binedges[low]);
+  const double norm = 2. * TMath::Power(A/12., 1.3333333);
+  const double b = TMath::Power(A/12., 0.6666666) / (pstar * pstar);
+  for (int i = 0; i < 2; ++i) {
+    const int bin = low + i;
+    const double f2 = factors[bin] * factors[bin];
+    amplitude[i] = (i ? fraction : 1. - fraction) * norm * f2 * parones[bin];
+    slope[i] = b * f2 * partwos[bin];
+  }
+}
+
 // Berger code for calculating the pion-Carbon xsec. If A is not 12 the restults are extrapolated to a nucleus of size A.
 int genie::utils::hadxs::berger::PionNucleusXSec(double tpi, double ppistar, double t_new, double A, double &tpilow, double &siglow, double &tpihigh, double &sighigh){
 
   //Berger code for Tpi<=1.0
   //Returns the entire dsigma(pi + N -> pi + N)/dt term based on pi-Carbon scattering data
-  double binedges[13] = {0.000, 0.076, 0.080, 0.100, 0.148, 0.162, 0.226, 0.486, 0.584, 0.662, 0.766, 0.870, 1.000};
-  double parones[13]  = {0.0, 11600.0, 14700.0, 18300.0, 21300.0, 22400.0, 16400.0, 5730.0, 4610.0, 4570.0, 4930.0, 5140.0, 5140.0};
-  double partwos[13]  = {0.0, 116.0, 109.0, 89.8, 91.0, 89.2, 80.8, 54.6, 55.2, 58.4, 60.5, 62.2, 62.2};
-  double factors[13]  = {0.0, 0.1612, 0.1662, 0.1906, 0.2452, 0.2604, 0.3273, 0.5784, 0.6682, 0.7384, 0.8304, 0.9206, 0.9206};
-
   if(tpi>binedges[12]) return 1;
-  int btu = 1;
-  while(true){
-    if(tpi>binedges[btu]) btu++;
-    else                  break;
-  }
-  btu--;
-  if(btu<0) btu = 0;
+  int btu = pionBin(tpi);
 
   tpilow  = binedges[btu];
   tpihigh = binedges[btu + 1];
