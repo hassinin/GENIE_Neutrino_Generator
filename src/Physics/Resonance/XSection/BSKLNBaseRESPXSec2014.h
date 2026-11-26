@@ -68,6 +68,9 @@ namespace genie {
       void Configure(const Registry & config);
       void Configure(string config);
 
+    private:
+      friend class BergerSehgalDelta;
+
     protected:
 
       BSKLNBaseRESPXSec2014(string name);

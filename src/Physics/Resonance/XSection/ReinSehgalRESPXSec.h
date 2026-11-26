@@ -58,6 +58,7 @@ public:
   void Configure(string config);
 
 private:
+  friend class BergerSehgalDelta;
 
   void LoadConfig (void);
 

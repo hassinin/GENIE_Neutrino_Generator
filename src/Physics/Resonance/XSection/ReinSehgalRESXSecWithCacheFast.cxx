@@ -14,6 +14,12 @@
 
 #include <sstream>
 #include <cassert>
+#include "Physics/Resonance/XSection/BergerSehgalDelta.h"
+#ifdef __GENIE_GPU_ENABLED__
+#include <limits>
+#include "gpu_spline/gpu_hadron_tensor.h"
+#include "gpu_spline/gpu_status.h"
+#endif
 
 #include <TMath.h>
 #include <Math/IFunction.h>
@@ -150,7 +156,14 @@ void ReinSehgalRESXSecWithCacheFast::CacheResExcitationXSec(
          }
 
          // Compute cross sections at the given set of energies
+#ifdef __GENIE_GPU_ENABLED__
+         const bool report_gpu = gpuspline::GpuHadronTensor::IsGpuRequested();
+         int positive_knots = 0, device_knots = 0;
+#endif
          for(int ie=0; ie<nknots; ie++) {
+#ifdef __GENIE_GPU_ENABLED__
+             const auto before = report_gpu ? gpu_spline::DeviceIntegralCount() : 0;
+#endif
              double xsec = 0.;
              double Ev   = E[ie];
              p4.SetPxPyPzE(0,0,Ev,Ev);
@@ -173,20 +186,20 @@ void ReinSehgalRESXSecWithCacheFast::CacheResExcitationXSec(
                   LOG("ReinSehgalResCF", pINFO)
                               << "** Not allowed kinematically, xsec=0";
                } else {
-                                  ROOT::Math::IBaseFunctionMultiDim * func= new utils::gsl::d2XSecRESFast_dWQ2_E(fSingleResXSecModel, interaction);
-                  ROOT::Math::IntegrationMultiDim::Type ig_type = utils::gsl::IntegrationNDimTypeFromString(fGSLIntgType);
-                  ROOT::Math::IntegratorMultiDim ig(ig_type,0,fGSLRelTol,fGSLMaxEval);
-                  ig.SetFunction(*func);
-                  double kine_min[2] = { rW.min, rQ2.min };
-                  double kine_max[2] = { rW.max, rQ2.max };
-                  xsec = ig.Integral(kine_min, kine_max) * (1E-38 * units::cm2);
-                  delete func;
+                  utils::gsl::d2XSecRESFast_dWQ2_E func(fSingleResXSecModel, interaction);
+                  xsec = func.Integral(fGSLIntgType, fGSLRelTol, fGSLMaxEval);
                }
              } else {
                  LOG("ReinSehgalResCF", pINFO)
                        << "** Below threshold E = " << Ev << " <= " << Ethr;
              }
              cache_branch->AddValues(Ev,xsec);
+#ifdef __GENIE_GPU_ENABLED__
+             if (report_gpu && xsec > 0.) {
+               ++positive_knots;
+               if (gpu_spline::DeviceIntegralCount() != before) ++device_knots;
+             }
+#endif
              SLOG("ReinSehgalResCF", pNOTICE)
                << "RES XSec (R:" << utils::res::AsString(res)
                << ", E="<< Ev << ") = "<< xsec/(1E-38 *genie::units::cm2)
@@ -195,6 +208,11 @@ void ReinSehgalRESXSecWithCacheFast::CacheResExcitationXSec(
 
          // Build the spline
          cache_branch->CreateSpline();
+#ifdef __GENIE_GPU_ENABLED__
+         if (report_gpu)
+           SLOG("ReinSehgalResCF",pNOTICE) << "GPU cache coverage " << key << " | " << device_knots
+                                            << "/" << positive_knots << " positive cache knots used GPU integration";
+#endif
   }//ires
 
   delete [] E;
@@ -297,6 +315,23 @@ double genie::utils::gsl::d2XSecRESFast_dWQ2_E::DoEval(const double * xin) const
   double xsec = fModel->XSec(fInteraction, kPSWQ2fE)*(fWmax-fWmin)*(Q2l.max-Q2l.min);
   return xsec/(1E-38 * units::cm2);
 }
+double genie::utils::gsl::d2XSecRESFast_dWQ2_E::Integral(
+    const std::string& type, double relTol, int maxEval) const
+{
+#ifdef __GENIE_GPU_ENABLED__
+  double result;
+  BergerSehgalDelta resonance;
+  if (!isfWcutLessfWmin && type=="adaptive" &&
+      resonance.TryIntegral(fModel,fInteraction,fWmin,fWmax,0.,std::numeric_limits<double>::max(),
+                            relTol,maxEval,result)) return result;
+#endif
+  const auto method = utils::gsl::IntegrationNDimTypeFromString(type);
+  ROOT::Math::IntegratorMultiDim ig(method,0,relTol,maxEval);
+  ig.SetFunction(*this);
+  const double lo[2] = {0.,0.}, hi[2] = {1.,1.};
+  return ig.Integral(lo, hi)*(1E-38 * units::cm2);
+}
+//____________________________________________________________________________
 ROOT::Math::IBaseFunctionMultiDim *
    genie::utils::gsl::d2XSecRESFast_dWQ2_E::Clone() const
 {

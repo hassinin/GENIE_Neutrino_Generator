@@ -66,6 +66,8 @@ OBJS        := $(OBJ_DIR)/gpu_spline_kernel.o \
                $(OBJ_DIR)/leptonic_integral.o \
                $(OBJ_DIR)/he_electron.o \
                $(OBJ_DIR)/dis.o \
+               $(OBJ_DIR)/resonance.o \
+               $(OBJ_DIR)/delta1232.o \
                $(OBJ_DIR)/gpu_qel_integrator.o \
                $(OBJ_DIR)/spline_loader.o \
                $(OBJ_DIR)/gpu_spline_engine.o \
@@ -108,6 +110,12 @@ $(OBJ_DIR)/he_electron.o: src/he_electron.cu include/gpu_spline/he_electron.h ..
 	$(DEVCC) $(NVCCFLAGS) $(NOFMA_DEV) -I../src -c $< -o $@
 
 $(OBJ_DIR)/dis.o: src/dis.cu src/bodek_yang.cuh
+	$(DEVCC) $(NVCCFLAGS) $(NOFMA_DEV) -c $< -o $@
+
+$(OBJ_DIR)/resonance.o: src/resonance.cu src/resonance_quadrature.cuh include/gpu_spline/delta1232.h include/gpu_spline/resonance.h
+	$(DEVCC) $(NVCCFLAGS) $(NOFMA_DEV) -c $< -o $@
+
+$(OBJ_DIR)/delta1232.o: src/delta1232.cu src/resonance_quadrature.cuh include/gpu_spline/delta1232.h include/gpu_spline/resonance.h
 	$(DEVCC) $(NVCCFLAGS) $(NOFMA_DEV) -c $< -o $@
 
 $(OBJ_DIR)/gpu_qel_integrator.o: src/gpu_qel_integrator.cu include/gpu_spline/qel_empty_domain.h include/gpu_spline/qel_integrand.h include/gpu_spline/qel_nieves.h include/gpu_spline/qel_rpa.h

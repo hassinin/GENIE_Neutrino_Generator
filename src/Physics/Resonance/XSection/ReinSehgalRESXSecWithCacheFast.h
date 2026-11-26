@@ -81,6 +81,8 @@ public:
   d2XSecRESFast_dWQ2_E(const XSecAlgorithmI * m, const Interaction * i);
  ~d2XSecRESFast_dWQ2_E();
 
+  double Integral(const std::string& type, double relTol, int maxEval) const;
+
   // ROOT::Math::IBaseFunctionMultiDim interface
   unsigned int                        NDim   (void)               const;
   double                              DoEval (const double * xin) const;

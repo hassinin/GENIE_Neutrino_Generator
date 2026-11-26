@@ -8,6 +8,7 @@
  */
 //____________________________________________________________________________
 
+#include "Physics/Resonance/XSection/BergerSehgalDelta.h"
 #include <TMath.h>
 #include <Math/IFunction.h>
 #include <Math/IntegratorMultiDim.h>
@@ -173,6 +174,13 @@ double ReinSehgalRESXSec::Integrate(
     LOG("ReinSehgalResC", pINFO)
           << "{Q^2} = " << rQ2.min << ", " << rQ2.max;
 
+#ifdef __GENIE_GPU_ENABLED__
+    double result;
+    BergerSehgalDelta resonance;
+    if (!interaction->TestBit(kISkipKinematicChk) && fGSLIntgType=="adaptive" &&
+        resonance.TryIntegral(model,interaction,rW.min,rW.max,rQ2.min,rQ2.max,
+                              fGSLRelTol,fGSLMaxEval,result)) return result;
+#endif
     ROOT::Math::IBaseFunctionMultiDim * func =
         new utils::gsl::d2XSec_dWdQ2_E(model, interaction);
     ROOT::Math::IntegrationMultiDim::Type ig_type =

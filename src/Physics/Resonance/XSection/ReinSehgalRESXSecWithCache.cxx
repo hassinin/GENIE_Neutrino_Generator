@@ -10,6 +10,7 @@
 
 #include <sstream>
 
+#include "Physics/Resonance/XSection/BergerSehgalDelta.h"
 #include <TMath.h>
 #include <Math/IFunction.h>
 #include <Math/IntegratorMultiDim.h>
@@ -158,7 +159,15 @@ void ReinSehgalRESXSecWithCache::CacheResExcitationXSec(
                if(rW.max<rW.min || rQ2.max<rQ2.min || rW.min<0 || rQ2.min<0) {
      	          LOG("ReinSehgalResC", pINFO)
                               << "** Not allowed kinematically, xsec=0";
-               } else {
+               }
+#ifdef __GENIE_GPU_ENABLED__
+               else if (!interaction->TestBit(kISkipKinematicChk) && fGSLIntgType=="adaptive" &&
+                        BergerSehgalDelta().TryIntegral(fSingleResXSecModel,interaction,
+                          rW.min,rW.max,rQ2.min,rQ2.max,fGSLRelTol,fGSLMaxEval,xsec)) {
+                 // Cache the converged device integral below.
+               }
+#endif
+               else {
 
                   ROOT::Math::IBaseFunctionMultiDim * func =
                       new utils::gsl::d2XSec_dWdQ2_E(fSingleResXSecModel, interaction);

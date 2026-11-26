@@ -176,16 +176,8 @@ double ReinSehgalRESXSecFast::Integrate(
     LOG("ReinSehgalResTF", pINFO)
           << "{Q^2} = " << rQ2.min << ", " << rQ2.max;
 
-    ROOT::Math::IBaseFunctionMultiDim * func= new utils::gsl::d2XSecRESFast_dWQ2_E(model, interaction);
-    ROOT::Math::IntegrationMultiDim::Type ig_type = utils::gsl::IntegrationNDimTypeFromString(fGSLIntgType);
-    ROOT::Math::IntegratorMultiDim ig(ig_type,0,fGSLRelTol,fGSLMaxEval);
-    ig.SetFunction(*func);
-    double kine_min[2] = { rW.min, rQ2.min };
-    double kine_max[2] = { rW.max, rQ2.max };
-    double xsec = ig.Integral(kine_min, kine_max) * (1E-38 * units::cm2);
-
-    delete func;
-    return xsec;
+    utils::gsl::d2XSecRESFast_dWQ2_E func(model, interaction);
+    return func.Integral(fGSLIntgType, fGSLRelTol, fGSLMaxEval);
   }
   return 0;
 }
