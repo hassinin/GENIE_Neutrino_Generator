@@ -50,15 +50,17 @@ public:
     fElFormFactorsBase = ffBase;
   }
 
-private:
-
+  // Each parent owns a configured wrapper with its own elastic model.
+  TransverseEnhancementFFModel* CloneWithBase(const ELFormFactorsModelI* base) const;
+  const ELFormFactorsModelI* BaseModel() const { return fElFormFactorsBase; }
   void GetTransEnhParams(const Target& target, double* transEnhA,
                          double* transEnhB) const;
+private:
   void LoadConfig(void);
   double GetTransEnhMagFF(
       double magFF, const Interaction * interaction) const;
  
-  mutable ELFormFactorsModelI const* fElFormFactorsBase;
+  mutable ELFormFactorsModelI const* fElFormFactorsBase = nullptr;
   map<int, double> fNucMagFF_RT_A;
   map<int, double> fNucMagFF_RT_B;
   

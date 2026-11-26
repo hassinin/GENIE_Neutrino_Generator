@@ -62,6 +62,16 @@ public:
   void Configure (const Registry & config);
   void Configure (string param_set);
 
+  // Optional GPU adapter; these do not alter the native CPU calculation.
+  bool SupportsGpuNoRPA() const {
+    return !fRPA && !fQvalueShifter && !fCompareNievesTensors;
+  }
+  bool GetGpuEnergyShift(const Interaction&, double& scale) const;
+  bool UsesRPA() const { return fRPA; }
+  double RPAHbarC() const { return fhbarc; }
+  void GpuNuclearInputs(const Target& target, double& potential,
+                        double& kf1, double& kf2) const;
+
 private:
   void LoadConfig (void);
 

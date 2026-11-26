@@ -200,6 +200,11 @@ void LwlynSmithFF::Configure(string config)
 //____________________________________________________________________________
 void LwlynSmithFF::LoadConfig(void)
 {
+  if (fCleanUpfElFFModel) {
+    delete fElFFModel;
+    fElFFModel = nullptr;
+    fCleanUpfElFFModel = false;
+  }
 // Load configuration data from its configuration Registry (or global defaults)
 // to private data members
   fElFFModel =
@@ -210,11 +215,9 @@ void LwlynSmithFF::LoadConfig(void)
   bool useElFFTE = false;
   GetParam( "UseElFFTransverseEnhancement", useElFFTE ) ;
   if(  useElFFTE ) {
-    const ELFormFactorsModelI* sub_alg = fElFFModel;
-    fElFFModel =
-      dynamic_cast<const ELFormFactorsModelI *> (this->SubAlg("TransverseEnhancement"));
-    dynamic_cast<const TransverseEnhancementFFModel*>(fElFFModel)->SetElFFBaseModel(
-        sub_alg);
+    const auto* enhancement=dynamic_cast<const TransverseEnhancementFFModel*>(SubAlg("TransverseEnhancement"));
+    assert(enhancement);
+    fElFFModel=enhancement->CloneWithBase(fElFFModel);
     fCleanUpfElFFModel = true;
   }
 

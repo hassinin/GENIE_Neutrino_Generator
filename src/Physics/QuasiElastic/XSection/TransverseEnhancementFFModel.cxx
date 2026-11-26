@@ -12,6 +12,9 @@
 //____________________________________________________________________________
 
 #include "Framework/Algorithm/AlgConfigPool.h"
+#include "Framework/Algorithm/AlgFactory.h"
+#include <memory>
+#include <stdexcept>
 #include "Framework/Conventions/Constants.h"
 #include "Physics/QuasiElastic/XSection/TransverseEnhancementFFModel.h"
 #include "Framework/Interaction/Interaction.h"
@@ -40,6 +43,17 @@ TransverseEnhancementFFModel::~TransverseEnhancementFFModel()
 }
 //____________________________________________________________________________
 // Return the electric form factor of the base model.
+//____________________________________________________________________________
+TransverseEnhancementFFModel* TransverseEnhancementFFModel::CloneWithBase(const ELFormFactorsModelI* base) const
+{
+  std::unique_ptr<Algorithm> owned(AlgFactory::Instance()->AdoptAlgorithm(Id()));
+  auto* wrapper=dynamic_cast<TransverseEnhancementFFModel*>(owned.get());
+  if (!wrapper) throw std::runtime_error("Could not instantiate the configured transverse enhancement model");
+  wrapper->Configure(GetConfig());
+  wrapper->SetElFFBaseModel(base);
+  owned.release();
+  return wrapper;
+}
 //____________________________________________________________________________
 double TransverseEnhancementFFModel::Gep(const Interaction * interaction) const
 {

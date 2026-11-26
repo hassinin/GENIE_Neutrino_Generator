@@ -48,6 +48,11 @@ public:
   void   Configure  (const Registry & config) override;
   void   Configure  (string param_set) override;
 
+  const std::vector<double>& Coefficients(bool proton, bool magnetic) const {
+    if (proton) return magnetic ? fZ_BPn : fZ_APn;
+    return magnetic ? fZ_BNn : fZ_ANn;
+  }
+
 private:
 
   // calculate z parameter used in expansion

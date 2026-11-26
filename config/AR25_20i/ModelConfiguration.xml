@@ -16,6 +16,9 @@ University of Liverpool
 
  <param_set name="Default">
 
+  <!-- Additional GPU quadrature evaluations allowed per unresolved CCQE nucleon. -->
+  <param type="int" name="GPUAdaptiveMaxEval"> 4000000 </param>
+
 
  <!--
   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

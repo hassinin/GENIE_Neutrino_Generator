@@ -63,6 +63,7 @@ LIB_DIR     := lib
 
 OBJS        := $(OBJ_DIR)/gpu_spline_kernel.o \
                $(OBJ_DIR)/gpu_hadron_tensor_kernel.o \
+               $(OBJ_DIR)/gpu_qel_integrator.o \
                $(OBJ_DIR)/spline_loader.o \
                $(OBJ_DIR)/gpu_spline_engine.o \
                $(OBJ_DIR)/gpu_spline_c_api.o \
@@ -89,6 +90,9 @@ $(OBJ_DIR)/gpu_spline_kernel.o: src/gpu_spline_kernel.cu
 	$(DEVCC) $(NVCCFLAGS) -c $< -o $@
 
 $(OBJ_DIR)/gpu_hadron_tensor_kernel.o: src/gpu_hadron_tensor_kernel.cu
+	$(DEVCC) $(NVCCFLAGS) -c $< -o $@
+
+$(OBJ_DIR)/gpu_qel_integrator.o: src/gpu_qel_integrator.cu include/gpu_spline/qel_empty_domain.h include/gpu_spline/qel_integrand.h include/gpu_spline/qel_nieves.h include/gpu_spline/qel_rpa.h
 	$(DEVCC) $(NVCCFLAGS) -c $< -o $@
 
 # Host C++ compilation

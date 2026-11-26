@@ -38,6 +38,7 @@ class LwlynSmithFF : public QELFormFactorsModelI {
 public:
 
   virtual ~LwlynSmithFF();
+  const ELFormFactorsModelI* ElasticModel() const { return fElFFModel; }
 
   // QELFormFactorModelI interface implementation
   virtual double F1V     (const Interaction * interaction) const;
@@ -71,7 +72,7 @@ protected:
   virtual double StrangexiF2V (const Interaction * interaction) const;
   virtual double StrangeFA    (const Interaction * interaction) const;
 
-  const ELFormFactorsModelI   * fElFFModel;
+  const ELFormFactorsModelI   * fElFFModel = nullptr;
   const AxialFormFactorModelI * fAxFFModel;
 
   mutable ELFormFactors   fELFF;
@@ -81,7 +82,7 @@ protected:
   double fMuN;
   double fSin28w;
   double fFDratio;
-  bool fCleanUpfElFFModel;
+  bool fCleanUpfElFFModel = false;
 };
 
 }       // genie namespace

@@ -30,6 +30,14 @@
 #include "Physics/Common/VertexGenerator.h"
 #include "Physics/NuclearState/NuclearModel.h"
 #include "Physics/NuclearState/NuclearModelMap.h"
+#ifdef __GENIE_GPU_ENABLED__
+#include "Physics/QuasiElastic/XSection/QELGpuUtils.h"
+#include "gpu_spline/gpu_qel_integrator.h"
+#include "gpu_spline/gpu_hadron_tensor.h"
+#include "gpu_spline/gpu_status.h"
+#endif
+#include <vector>
+#include <cmath>
 
 using namespace genie;
 using namespace genie::constants;
@@ -99,66 +107,132 @@ double NewQELXSec::Integrate(const XSecAlgorithmI* model, const Interaction* in)
   double kine_min[2] = { cos_theta_0_lim.min, phi_0_lim.min };
   double kine_max[2] = { cos_theta_0_lim.max, phi_0_lim.max };
 
-  // If averaging over the initial nucleon distribution has been
-  // disabled, just integrate over angles and return the result.
-  if ( !fAverageOverNucleons ) {
-    double xsec_total = ig.Integral(kine_min, kine_max);
+  // A fixed initial state needs only one angular integral. Keep its nuclear
+  // state untouched for shape reweighting. Ordinary free targets are on shell.
+  const bool sample_nucleus=fAverageOverNucleons && tgt->IsNucleus();
+  const int sample_count=sample_nucleus ? fNumNucleonThrows : 1;
+  if (sample_count<=0) {
     delete func;
-    return xsec_total;
+    return 0.;
   }
-
-  // For a free nucleon target (hit nucleon is at rest in the lab frame), we
-  // don't need to do an MC integration over the initial state variables. In
-  // this case, just set up the nucleon at the origin, on-shell, and at rest,
-  // then integrate over the angles and return the result.
-
-  double probeE = interaction->InitState().ProbeE( kRfLab );
-  if ( !tgt->IsNucleus() ) {
+  if (fAverageOverNucleons && !tgt->IsNucleus()) {
     tgt->SetHitNucPosition(0.);
-
-    if ( tgt->IsNucleus() ) nucl_model->GenerateNucleon(*tgt, 0.);
-    else {
-      nucl_model->SetRemovalEnergy(0.);
-      interaction->SetBit( kIAssumeFreeNucleon );
-    }
-
-    nucl_model->SetMomentum3( TVector3(0., 0., 0.) );
-    double xsec_total = ig.Integral(kine_min, kine_max);
-    delete func;
-    return xsec_total;
+    nucl_model->SetRemovalEnergy(0.);
+    nucl_model->SetMomentum3(TVector3(0.,0.,0.));
+    interaction->SetBit(kIAssumeFreeNucleon);
   }
-
-  // For a nuclear target, we need to loop over a bunch of nucleons sampled
-  // from the nuclear model (with positions sampled from the vertex generator
-  // to allow for using the local Fermi gas model). The MC estimator for the
-  // total cross section is simply the mean of ig.Integral() for all of the
-  // sampled nucleons.
+#ifdef __GENIE_GPU_ENABLED__
+  const double probeE=interaction->InitState().ProbeE(kRfLab);
+  gpu_spline::QelParameters gpu_parameters{};
+  std::string gpu_reason;
+  bool use_gpu = fUseGpuIntegration && gpuspline::GpuHadronTensor::IsGpuEnabled()
+    && fGSLIntgType == "adaptive"
+    && utils::PrepareQelGpuParameters(model, *interaction, gpu_parameters, gpu_reason);
+  if (fUseGpuIntegration && gpuspline::GpuHadronTensor::IsGpuEnabled() && !use_gpu) {
+    LOG("NewQELXSec", pNOTICE) << "[GPU CCQE] CPU fallback: "
+      << (gpu_reason.empty() ? "unsupported integration settings" : gpu_reason);
+  }
+  struct NuclearSample { TVector3 momentum; double removal, radius; bool prepared; };
+  std::vector<NuclearSample> nuclear_samples;
+  std::vector<gpu_spline::QelSample> gpu_samples;
+  if (use_gpu) { nuclear_samples.reserve(sample_count); gpu_samples.reserve(sample_count); }
+#endif
   double xsec_sum = 0.;
-  for (int n = 0; n < fNumNucleonThrows; ++n) {
+  for (int n = 0; n < sample_count; ++n) {
 
-    // Select a new position for the initial hit nucleon (needed for the local
-    // Fermi gas model, but other than slowing things down a bit, it doesn't
-    // hurt to do this for other models)
-    TVector3 vertex_pos = vtx_gen->GenerateVertex( interaction, tgt->A() );
-    double radius = vertex_pos.Mag();
-    tgt->SetHitNucPosition( radius );
-
-    // Sample a new nucleon 3-momentum and removal energy (this will be applied
-    // to the nucleon via a call to genie::utils::ComputeFullQELPXSec(), so
-    // there's no need to mess with its 4-momentum here)
-    nucl_model->GenerateNucleon(*tgt, radius);
+    if (sample_nucleus) {
+      const double radius=vtx_gen->GenerateVertex(interaction,tgt->A()).Mag();
+      tgt->SetHitNucPosition(radius);
+      nucl_model->GenerateNucleon(*tgt,radius);
+    }
 
     // The initial state variables have all been defined, so integrate over
     // the final lepton angles.
-    double xsec = ig.Integral(kine_min, kine_max);
-
-    xsec_sum += xsec;
+#ifdef __GENIE_GPU_ENABLED__
+    if (use_gpu) {
+      double binding_energy=0.;
+      utils::BindHitNucleon(*interaction, *nucl_model, binding_energy, bind_mode);
+      gpu_spline::QelSample sample{};
+      bool prepared=utils::PrepareQelGpuSample(model, *interaction, gpu_parameters, sample);
+      nuclear_samples.push_back({nucl_model->Momentum3(),nucl_model->RemovalEnergy(),tgt->HitNucPosition(),prepared});
+      gpu_samples.push_back(sample);
+    } else
+#endif
+    {
+      double xsec = ig.Integral(kine_min, kine_max);
+      xsec_sum += xsec;
+    }
   }
+
+#ifdef __GENIE_GPU_ENABLED__
+  if (use_gpu) {
+    std::vector<gpu_spline::QelIntegralResult> values;
+    bool device_error=false;
+    bool ok=gpu_spline::IntegrateQelGpu(gpu_parameters, gpu_samples, fGSLRelTol,
+      fGSLMaxEval, gpuspline::GpuHadronTensor::DefaultDevice(), values, gpu_reason, &device_error);
+    int adaptive_recovered=0;
+    unsigned long long adaptive_evaluations=0;
+    std::string adaptive_error;
+    if (ok && fUseGpuAdaptiveIntegration) {
+      const auto original=values;
+      if (gpu_spline::RefineQelGpu(gpu_parameters, gpu_samples, fGSLRelTol,
+          fGpuAdaptiveMaxEval, gpuspline::GpuHadronTensor::DefaultDevice(), values, adaptive_error,
+          &device_error)) {
+        for (size_t n=0;n<values.size();++n) {
+          adaptive_recovered+=!original[n].converged && values[n].converged;
+          adaptive_evaluations+=values[n].evaluations-original[n].evaluations;
+        }
+      }
+      // RefineQelGpu preserves the first-stage results on a device error.
+      // Only still-unconverged samples need the existing CPU fallback.
+    }
+    // A CUDA error (not an invalid request or numerical problem) disables the
+    // GPU for the rest of the job. This knot finishes through the per-sample
+    // CPU fallback below; later knots see IsGpuEnabled() == false.
+    if (device_error && gpu_spline::DisableGpu(ok ? adaptive_error : gpu_reason)) {
+      LOG("NewQELXSec", pERROR) << "[GPU CCQE] CUDA error: " << (ok ? adaptive_error : gpu_reason)
+        << ". Disabling the GPU for the rest of this job; continuing on the CPU.";
+    }
+    int cpu_fallbacks=0, gpu_integrals=0, empty_domains=0;
+    for (int n=0;n<sample_count;++n) {
+      if (ok && nuclear_samples[n].prepared && values[n].converged) {
+        xsec_sum+=values[n].value;
+        if (gpu_samples[n].valid) ++gpu_integrals;
+        else ++empty_domains;
+      } else {
+        // Restore this exact sample. Redrawing after a device/convergence
+        // failure would bias the nuclear average and change the RNG stream.
+        const auto& sample=nuclear_samples[n];
+        tgt->SetHitNucPosition(sample.radius);
+        nucl_model->SetMomentum3(sample.momentum);
+        nucl_model->SetRemovalEnergy(sample.removal);
+        xsec_sum+=ig.Integral(kine_min,kine_max);
+        ++cpu_fallbacks;
+      }
+    }
+    // Preserve the nuclear model's externally visible final sampled state.
+    const auto& last=nuclear_samples.back();
+    tgt->SetHitNucPosition(last.radius);
+    nucl_model->SetMomentum3(last.momentum);
+    nucl_model->SetRemovalEnergy(last.removal);
+    if (gpu_integrals) gpu_spline::RecordDeviceIntegral();
+    LOG("NewQELXSec", pNOTICE) << "[GPU CCQE] E=" << probeE << ": "
+      << gpu_integrals << " GPU integrals, " << empty_domains << " empty domains, "
+      << cpu_fallbacks << " CPU fallbacks / " << sample_count << " nuclear samples"
+      << (ok ? "" : "; device error: " + gpu_reason);
+    if (fUseGpuAdaptiveIntegration) {
+      LOG("NewQELXSec", pNOTICE) << "[GPU CCQE adaptive] E=" << probeE << ": "
+        << adaptive_recovered << " recovered integrals, " << adaptive_evaluations
+        << " extra evaluations; per-sample budget=" << fGpuAdaptiveMaxEval
+        << (adaptive_error.empty() ? "" : "; device error: " + adaptive_error);
+    }
+  }
+#endif
 
   delete func;
 
   // MC estimator of the total cross section is the mean of the xsec values
-  double xsec_mean = xsec_sum / fNumNucleonThrows;
+  double xsec_mean = xsec_sum / sample_count;
 
   return xsec_mean;
 }
@@ -198,6 +272,15 @@ void NewQELXSec::LoadConfig(void)
   // If true, then the integration of the total cross section will include an
   // MC integration over the initial state nuclear model
   GetParamDef( "AverageOverNucleons", fAverageOverNucleons, true );
+  GetParamDef( "UseGPUIntegration", fUseGpuIntegration, true );
+  GetParamDef( "UseGPUAdaptiveIntegration", fUseGpuAdaptiveIntegration, true );
+  int adaptive_max;
+  if (!GetParam("GPUAdaptiveMaxEval", adaptive_max, false)) {
+    const auto* tune = AlgConfigPool::Instance()->GlobalParameterList();
+    adaptive_max = tune && tune->Exists("GPUAdaptiveMaxEval")
+                 ? tune->GetInt("GPUAdaptiveMaxEval") : 150000;
+  }
+  fGpuAdaptiveMaxEval=adaptive_max>0?static_cast<unsigned>(adaptive_max):0;
 }
 
 genie::utils::gsl::FullQELdXSec::FullQELdXSec(const XSecAlgorithmI* xsec_model,
