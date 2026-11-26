@@ -28,7 +28,6 @@ const double r0 = 1.126 * (units::fermi);
 PhotonCOHPXSec::PhotonCOHPXSec() :
 XSecAlgorithmI("genie::PhotonCOHPXSec")
 {
-  born = new Born();
 }
 //____________________________________________________________________________
 PhotonCOHPXSec::PhotonCOHPXSec(string config) :
@@ -82,14 +81,14 @@ double PhotonCOHPXSec::XSec(
   double Q2 = TMath::Exp( TMath::Log(Q2_min) + (TMath::Log(Q2_max)-TMath::Log(Q2_min))*n3 );
 
   double s = s12 - Q2;
-  double s13 = s12/2.*((1.+kMw2/s-mlout2/s)-TMath::Sqrt(born->Lambda(1.,kMw2/s,mlout2/s))*n1);
+  double s13 = s12/2.*((1.+kMw2/s-mlout2/s)-TMath::Sqrt(fBorn->Lambda(1.,kMw2/s,mlout2/s))*n1);
 
-  double ME_T = born->PXSecPhoton_T(s12,s13,Q2,mlout2) * (1.-s12/2./E/Mtgt-TMath::Power(s12/2./E,2)/Q2);
-  double ME_L = born->PXSecPhoton_L(s12,s13,Q2,mlout2) * TMath::Power(1.-s12/4./E/Mtgt,2);
+  double ME_T = fBorn->PXSecPhoton_T(s12,s13,Q2,mlout2) * (1.-s12/2./E/Mtgt-TMath::Power(s12/2./E,2)/Q2);
+  double ME_L = fBorn->PXSecPhoton_L(s12,s13,Q2,mlout2) * TMath::Power(1.-s12/4./E/Mtgt,2);
 
   double ME   = ME_T+ME_L;
-  double dps2 = 1/32./kPi2/s12 * TMath::Sqrt( born->Lambda(1.,kMw2/s,mlout2/s) ) * (TMath::Log(Q2_max)-TMath::Log(Q2_min)) * (TMath::Log(s12_max)-TMath::Log(s12_min));    
-  double dP   = born->GetReAlpha()*TMath::Power(Z,2)*F2_Q( TMath::Sqrt(Q2), r0*TMath::Power(A,1./3.) );
+  double dps2 = 1/32./kPi2/s12 * TMath::Sqrt( fBorn->Lambda(1.,kMw2/s,mlout2/s) ) * (TMath::Log(Q2_max)-TMath::Log(Q2_min)) * (TMath::Log(s12_max)-TMath::Log(s12_min));
+  double dP   = fBorn->GetReAlpha()*TMath::Power(Z,2)*F2_Q( TMath::Sqrt(Q2), r0*TMath::Power(A,1./3.) );
 
   double xsec = ME * dps2 * dP;
    
@@ -109,6 +108,8 @@ double PhotonCOHPXSec::XSec(
   return xsec;
 }
 //____________________________________________________________________________
+double PhotonCOHPXSec::Diffuseness() const { return a; }
+double PhotonCOHPXSec::RadiusScale() const { return r0; }
 double PhotonCOHPXSec::F2_Q(double Q, double R0) const
 {
   // Analytic Woods-Saxon, A.3 of https://arxiv.org/pdf/1807.10973.pdf

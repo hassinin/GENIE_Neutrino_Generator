@@ -8,6 +8,15 @@
 */
 //____________________________________________________________________________
 
+#include "Framework/Conventions/GBuild.h"
+#ifdef __GENIE_GPU_ENABLED__
+#include "Physics/Coherent/XSection/PattonCEvNSPXSec.h"
+#include "gpu_spline/leptonic_integral.h"
+#include "gpu_spline/gpu_hadron_tensor.h"
+#include "gpu_spline/gpu_status.h"
+#include <cmath>
+#include <typeinfo>
+#endif
 #include <TMath.h>
 #include <Math/IFunction.h>
 #include <Math/Integrator.h>
@@ -58,6 +67,38 @@ double CEvNSXSec::Integrate(
       << "Q2 integration range = [" << Q2.min << ", " << Q2.max << "] GeV^2";
   assert(Q2.min > 0. && Q2.min < Q2.max);
 
+#ifdef __GENIE_GPU_ENABLED__
+  if (in->InitState().Tgt().IsNucleus() && typeid(*model)==typeid(PattonCEvNSPXSec) && gpuspline::GpuHadronTensor::IsGpuEnabled()) {
+    const auto& patton=static_cast<const PattonCEvNSPXSec&>(*model);
+    const auto& target=in->InitState().Tgt();
+    const double E=in->InitState().ProbeE(kRfLab), M=target.Mass(), N=target.N();
+    // These configured radial moments depend only on A. Evaluate once per
+    // integral and transfer the coefficients of the nuclear form factor.
+    const double density=patton.NuclearDensityMoment(target.A(),0);
+    if (std::isfinite(density) && density > 0.) {
+      gpu_spline::LeptonicModel params{};
+      params.process=gpu_spline::LeptonicProcess::CoherentElastic;
+      params.energy=E; params.mass=M;
+      params.scale=0.25*constants::kGF2/constants::kPi*E*E*M*M*N*N;
+      const double denominators[]={6.,120.,5040.};
+      for (int i=0;i<3;++i) {
+        const int power=2*(i+1);
+        params.moments[i]=patton.NuclearDensityMoment(target.A(),power)/density
+                        *std::pow(units::fm,power)/denominators[i];
+      }
+      double total;
+      try {
+        if (gpu_spline::LeptonicIntegral(params,Q2.min,Q2.max,fGSLRelTol,fGSLMaxEval,
+                                        gpuspline::GpuHadronTensor::DefaultDevice(),total)) {
+          gpu_spline::RecordDeviceIntegral();
+          return total;
+        }
+      } catch (const gpu_spline::GpuDeviceError& e) {
+        if (gpu_spline::DisableGpu(e.what())) LOG("CEvNS",pWARN) << e.what();
+      }
+    }
+  }
+#endif
   Interaction * interaction = new Interaction(*in);
   interaction->SetBit(kISkipProcessChk);
   interaction->SetBit(kISkipKinematicChk);

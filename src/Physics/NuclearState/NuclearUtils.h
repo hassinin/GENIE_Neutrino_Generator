@@ -43,6 +43,8 @@ namespace nuclear
 
   double NuclQELXSecSuppression (string kftable, double pmax, const Interaction * in);
 
+  void QELSuppressionFermiMomenta(const string& kftable, const Interaction*, double& initial, double& final);
+
   double RQEFG_generic (
             double q2, double Mn, double kFi, double kFf, double pmax);
 

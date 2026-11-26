@@ -24,12 +24,20 @@
 #define _SV_QUASIELASTIC_NU_NUCLEON_XSEC_H_
 
 #include "Framework/EventGen/XSecAlgorithmI.h"
+#include "Framework/Conventions/GBuild.h"
+#ifdef __GENIE_GPU_ENABLED__
+#include "Physics/XSectionIntegration/GpuQ2IntegralI.h"
+#endif
 
 namespace genie {
 
 class XSecIntegratorI;
 
-class StrumiaVissaniIBDPXSec : public XSecAlgorithmI {
+class StrumiaVissaniIBDPXSec : public XSecAlgorithmI
+#ifdef __GENIE_GPU_ENABLED__
+  , public GpuQ2IntegralI
+#endif
+{
 
 public:
   StrumiaVissaniIBDPXSec();
@@ -48,6 +56,9 @@ public:
   void Configure(string config);
 
 private:
+#ifdef __GENIE_GPU_ENABLED__
+  bool IntegrateQ2GPU(const Interaction&, Range1D_t, double, unsigned, int, double&) const override;
+#endif
   void LoadConfig (void);
 
   //-- Routines for calculating the scattering amplitute

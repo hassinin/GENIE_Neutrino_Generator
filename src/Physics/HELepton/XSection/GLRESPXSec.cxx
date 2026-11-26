@@ -27,7 +27,6 @@ using namespace genie::constants;
 GLRESPXSec::GLRESPXSec() :
 XSecAlgorithmI("genie::GLRESPXSec")
 {
-  born = new Born();
 
 }
 //____________________________________________________________________________
@@ -58,15 +57,15 @@ double GLRESPXSec::XSec(
   double mlin  = kElectronMass;                       //mass of incoming charged lepton
 
   double Enuin = init_state.ProbeE(kRfLab);
-  double s = born->GetS(mlin,Enuin);
+  double s = fBorn->GetS(mlin,Enuin);
 
   double n1 = kinematics.GetKV(kKVn1);
   double n2 = kinematics.GetKV(kKVn2);
-  double t  = born->GetT(mlin,mlout,s,n1);
+  double t  = fBorn->GetT(mlin,mlout,s,n1);
   if (t>0) return 0.;
 
   //nlo correction
-  double zeta     = born->GetReAlpha()/kPi*(2.*TMath::Log(TMath::Sqrt(-t)/kElectronMass)-1.);
+  double zeta     = fBorn->GetReAlpha()/kPi*(2.*TMath::Log(TMath::Sqrt(-t)/kElectronMass)-1.);
   double omx      = TMath::Power(n2, 1./zeta );
   double pdf_soft = TMath::Exp(zeta*(3./4.-TMath::EulerGamma()))/TMath::Gamma(1.+zeta) + omx*(omx-2.)/2./n2;
   if ( omx<0. || omx>1. ) return 0.;
@@ -76,7 +75,7 @@ double GLRESPXSec::XSec(
   //http://users.jyu.fi/~tulappi/fysh300sl11/l2.pdf [slide 22]
   //remember we always define nuout as p4
   double Enuout = (mlin*mlin-t_r)/2./mlin;
-  if ( !born->IsInPhaseSpace(mlin,mlout,Enuin,Enuout) ) return 0.;
+  if ( !fBorn->IsInPhaseSpace(mlin,mlout,Enuin,Enuout) ) return 0.;
 
   double xsec = kPi/4./(s-mlin*mlin) * pdf_soft ;
   
@@ -86,8 +85,8 @@ double GLRESPXSec::XSec(
   }
 
   double ME = 0.;
-  if ( loutpdg == kPdgElectron ) ME = born->PXSecCCRNC(s_r,t_r,mlin,mlout);
-  else                           ME = born->PXSecCCR  (s_r,t_r,mlin,mlout); 
+  if ( loutpdg == kPdgElectron ) ME = fBorn->PXSecCCRNC(s_r,t_r,mlin,mlout);
+  else                           ME = fBorn->PXSecCCR  (s_r,t_r,mlin,mlout);
   xsec *= TMath::Max(0.,ME);
 
   //----- If requested return the free electron xsec even for nuclear target

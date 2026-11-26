@@ -18,6 +18,11 @@
 #include "Physics/InverseBetaDecay/XSection/Constants.h"
 #include "Physics/InverseBetaDecay/XSection/StrumiaVissaniIBDPXSec.h"
 
+#ifdef __GENIE_GPU_ENABLED__
+#include "gpu_spline/leptonic_integral.h"
+#include <typeinfo>
+#endif
+
 using namespace genie;
 using namespace genie::constants;
 
@@ -389,3 +394,20 @@ double StrumiaVissaniIBDPXSec::FinalStateCorr(const double Ee) const
    return ( eta / (1.000 - expn) );
 }
 //____________________________________________________________________________
+
+#ifdef __GENIE_GPU_ENABLED__
+bool StrumiaVissaniIBDPXSec::IntegrateQ2GPU(const Interaction& interaction, Range1D_t range,
+    double tolerance, unsigned budget, int device, double& result) const
+{
+  if (typeid(*this)!=typeid(StrumiaVissaniIBDPXSec) || !interaction.ProcInfo().IsInverseBetaDecay()) return false;
+  const auto& init=interaction.InitState();
+  const bool proton=init.Tgt().IsProton();
+  const double energy=init.ProbeE(kRfHitNucRest);
+  const double invariant=2*(proton ? kProtonMass : kNeutronMass)*energy;
+  const double denominator=2*kPi*invariant*invariant;
+  if (!(denominator>fEpsilon)) return false;
+  const gpu_spline::InverseBetaDecay model{energy,kProtonMass,kNeutronMass,kElectronMass,kPionMass2,
+    kAem,kGF2*fCosCabibbo2/(16*denominator),fg1of0,fMa2,fMv2,fNucleonMMDiff,fEpsilon,proton};
+  return gpu_spline::InverseBetaIntegral(model,range.min,range.max,tolerance,budget,device,result);
+}
+#endif

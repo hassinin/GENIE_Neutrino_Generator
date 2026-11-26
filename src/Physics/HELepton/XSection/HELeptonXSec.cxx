@@ -8,6 +8,7 @@
 */
 //____________________________________________________________________________
 
+#include "Framework/Conventions/GBuild.h"
 #include <TMath.h>
 #include <Math/IFunction.h>
 #include <Math/Integrator.h>
@@ -114,6 +115,13 @@ double HELeptonXSec::Integrate(
   Interaction * interaction = new Interaction(*in);
   interaction->SetBit(kISkipProcessChk);
 
+#ifdef __GENIE_GPU_ENABLED__
+  double device_xsec;
+  if (TryElectronGPU(model,*interaction,device_xsec)) {
+    delete interaction;
+    return device_xsec;
+  }
+#endif
   ROOT::Math::IntegrationMultiDim::Type ig_type = utils::gsl::IntegrationNDimTypeFromString(fGSLIntgType);
 
   double xsec = 0.;

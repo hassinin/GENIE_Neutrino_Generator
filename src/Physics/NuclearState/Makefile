@@ -21,6 +21,8 @@ EXTRA_EXT_LIBS    =
 all     : rootcint lib lib-link
 install : install-inc install-lib
 
+NuclearUtils.o: QELSuppression.h NuclearUtils.h
+
 # Include standard package makefile targets
 #
 include $(GENIE)/src/make/Make.std-package-targets

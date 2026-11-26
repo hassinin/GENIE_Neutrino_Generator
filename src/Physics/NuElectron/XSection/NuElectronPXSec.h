@@ -54,6 +54,7 @@ public:
   void Configure(string config);
 
 private:
+  friend class ElectronIntegralGPU;
   void LoadConfig (void);
 
   const XSecIntegratorI * fXSecIntegrator;

@@ -26,7 +26,6 @@ using namespace genie::constants;
 PhotonRESPXSec::PhotonRESPXSec() :
 XSecAlgorithmI("genie::PhotonRESPXSec")
 {
-  born = new Born();
 }
 //____________________________________________________________________________
 PhotonRESPXSec::PhotonRESPXSec(string config) :
@@ -62,7 +61,7 @@ double PhotonRESPXSec::XSec(
   double Mnuc = init_state.Tgt().HitNucMass();
 
   double Enuin = init_state.ProbeE(kRfLab);
-  double s = born->GetS(Mnuc,Enuin);
+  double s = fBorn->GetS(Mnuc,Enuin);
 
   double n1 = kinematics.GetKV(kKVn1);
   double n2 = kinematics.GetKV(kKVn2);
@@ -73,7 +72,7 @@ double PhotonRESPXSec::XSec(
   if (x<fxPDFmin) return 0.;
 
   double s_r = x*s;
-  double t_r = born->GetT(0.,mlout,s_r,n1);
+  double t_r = fBorn->GetT(0.,mlout,s_r,n1);
 
   double xsec = kPi/4./(s_r-Mnuc*Mnuc) * sf_tbl->EvalSF(tgtpdg,probepdg,x) * (TMath::Log(1.0)-TMath::Log(xmin)) ;
   
@@ -83,8 +82,8 @@ double PhotonRESPXSec::XSec(
   }
 
   double ME = 0.;
-  if ( TMath::Abs(loutpdg)+1 == TMath::Abs(probepdg) ) ME = born->PXSecCCRNC(s_r,t_r,0.,mlout);
-  else                                                 ME = born->PXSecCCR  (s_r,t_r,0.,mlout); 
+  if ( TMath::Abs(loutpdg)+1 == TMath::Abs(probepdg) ) ME = fBorn->PXSecCCRNC(s_r,t_r,0.,mlout);
+  else                                                 ME = fBorn->PXSecCCR  (s_r,t_r,0.,mlout);
   xsec *= TMath::Max(0.,ME);
    
   if(kps!=kPSn1n2fE) {

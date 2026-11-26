@@ -47,13 +47,14 @@ public:
   void Configure (string param_set);
 
 private:
+  friend class QELXSec;
 
   void LoadConfig(void);
 
   const   XSecIntegratorI *     fXSecIntegrator;
-  const   ELFormFactorsModelI * fElFFModel;
+  const   ELFormFactorsModelI * fElFFModel = nullptr;
   mutable ELFormFactors         fELFF;
-  bool fCleanUpfElFFModel;
+  bool fCleanUpfElFFModel = false;
   double fXSecEMScale;
 
 };

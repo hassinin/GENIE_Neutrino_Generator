@@ -63,6 +63,8 @@ LIB_DIR     := lib
 
 OBJS        := $(OBJ_DIR)/gpu_spline_kernel.o \
                $(OBJ_DIR)/gpu_hadron_tensor_kernel.o \
+               $(OBJ_DIR)/leptonic_integral.o \
+               $(OBJ_DIR)/he_electron.o \
                $(OBJ_DIR)/gpu_qel_integrator.o \
                $(OBJ_DIR)/spline_loader.o \
                $(OBJ_DIR)/gpu_spline_engine.o \
@@ -89,8 +91,20 @@ dirs:
 $(OBJ_DIR)/gpu_spline_kernel.o: src/gpu_spline_kernel.cu
 	$(DEVCC) $(NVCCFLAGS) -c $< -o $@
 
+# Match the CPU arithmetic for integrals that compare bounds on either backend.
+ifeq ($(GPU_BACKEND),cuda)
+  NOFMA_DEV := --fmad=false
+else
+  NOFMA_DEV := -ffp-contract=off
+endif
 $(OBJ_DIR)/gpu_hadron_tensor_kernel.o: src/gpu_hadron_tensor_kernel.cu
 	$(DEVCC) $(NVCCFLAGS) -c $< -o $@
+
+$(OBJ_DIR)/leptonic_integral.o: src/leptonic_integral.cu include/gpu_spline/leptonic_integral.h include/gpu_spline/elastic_nucleon.h include/gpu_spline/qel_integrand.h include/gpu_spline/qel_rpa.h ../src/Physics/NuclearState/QELSuppression.h
+	$(DEVCC) $(NVCCFLAGS) $(NOFMA_DEV) -I../src -c $< -o $@
+
+$(OBJ_DIR)/he_electron.o: src/he_electron.cu include/gpu_spline/he_electron.h ../src/Physics/HELepton/XSection/PhotonBorn.h
+	$(DEVCC) $(NVCCFLAGS) $(NOFMA_DEV) -I../src -c $< -o $@
 
 $(OBJ_DIR)/gpu_qel_integrator.o: src/gpu_qel_integrator.cu include/gpu_spline/qel_empty_domain.h include/gpu_spline/qel_integrand.h include/gpu_spline/qel_nieves.h include/gpu_spline/qel_rpa.h
 	$(DEVCC) $(NVCCFLAGS) -c $< -o $@

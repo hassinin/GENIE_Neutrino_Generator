@@ -44,6 +44,7 @@ public:
   void Configure(string config);
 
 private:
+  bool TryElectronGPU(const XSecAlgorithmI*,const Interaction&,double&) const;
   void LoadConfig (void);
 };
 

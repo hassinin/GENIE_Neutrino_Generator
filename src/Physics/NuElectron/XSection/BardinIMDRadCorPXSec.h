@@ -54,6 +54,7 @@ public:
   void Configure (string param_set);
 
 private:
+  friend class ElectronIntegralGPU;
 
   // Load configuration when Algorithm::Configure() is called
   void LoadConfig(void);

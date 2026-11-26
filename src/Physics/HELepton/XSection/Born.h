@@ -46,6 +46,7 @@ public:
   double Lambda         (double a, double b, double c);
 
 private:
+  friend class HELeptonXSec;
 
   double fGw;
   double fGz;

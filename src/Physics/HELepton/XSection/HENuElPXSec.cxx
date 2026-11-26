@@ -27,7 +27,6 @@ using namespace genie::constants;
 HENuElPXSec::HENuElPXSec() :
 XSecAlgorithmI("genie::HENuElPXSec")
 {
-  born = new Born();
 
 }
 //____________________________________________________________________________
@@ -60,15 +59,15 @@ double HENuElPXSec::XSec(
   double mlin  = kElectronMass;                       //mass of incoming charged lepton
   
   double Enuin = init_state.ProbeE(kRfLab);
-  double s = born->GetS(mlin,Enuin);
+  double s = fBorn->GetS(mlin,Enuin);
 
   double n1 = kinematics.GetKV(kKVn1);
   double n2 = kinematics.GetKV(kKVn2);
-  double t  = born->GetT( mlin, mlout, s, n1 );
+  double t  = fBorn->GetT( mlin, mlout, s, n1 );
   if (t>0) return 0.;
 
   //nlo correction
-  double zeta     = born->GetReAlpha()/kPi*(2.*TMath::Log(TMath::Sqrt(-t)/kElectronMass)-1.);
+  double zeta     = fBorn->GetReAlpha()/kPi*(2.*TMath::Log(TMath::Sqrt(-t)/kElectronMass)-1.);
   double omx      = TMath::Power(n2, 1./zeta );
   double pdf_soft = TMath::Exp(zeta*(3./4.-TMath::EulerGamma()))/TMath::Gamma(1.+zeta) + omx*(omx-2.)/2./n2;
   if ( omx<0. || omx>1. ) return 0.;
@@ -78,17 +77,17 @@ double HENuElPXSec::XSec(
   //http://users.jyu.fi/~tulappi/fysh300sl11/l2.pdf [slide 22]
   //remember we always define nuout as p4
   double Enuout = (mlin*mlin-t_r)/2./mlin;
-  if ( !born->IsInPhaseSpace(mlin,mlout,Enuin,Enuout) ) return 0.;
+  if ( !fBorn->IsInPhaseSpace(mlin,mlout,Enuin,Enuout) ) return 0.;
 
   double xsec = kPi/4./(s-mlin*mlin) * pdf_soft ;
   
   double ME = 0;
-  if ( pdg::IsNuE(init_state.ProbePdg()) ) ME = born->PXSecCCVNC(s_r,t_r,mlin,mlout);
+  if ( pdg::IsNuE(init_state.ProbePdg()) ) ME = fBorn->PXSecCCVNC(s_r,t_r,mlin,mlout);
   else {
-    if (isCC) ME = born->PXSecCCV(s_r,t_r,mlin,mlout);
+    if (isCC) ME = fBorn->PXSecCCV(s_r,t_r,mlin,mlout);
     else {
-      if (probepdg>0) ME = born->PXSecNCVnu   (s_r,t_r,mlin,mlout);
-      else            ME = born->PXSecNCVnubar(s_r,t_r,mlin,mlout);
+      if (probepdg>0) ME = fBorn->PXSecNCVnu   (s_r,t_r,mlin,mlout);
+      else            ME = fBorn->PXSecNCVnubar(s_r,t_r,mlin,mlout);
     } 
   }  
   xsec *= TMath::Max(0.,ME);

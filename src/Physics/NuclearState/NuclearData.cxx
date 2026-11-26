@@ -64,9 +64,9 @@ NuclearData * NuclearData::Instance()
 //____________________________________________________________________________
 double NuclearData::DeuteriumSuppressionFactor(double Q2)
 {
-  if(Q2 > 0.20) return 1.; // no suppression
+  if(Q2 > DeuteriumQ2Max()) return 1.; // no suppression
 
-  if(Q2 < 3E-5) { Q2 = 3E-5; }
+  if(Q2 < DeuteriumQ2Min()) { Q2 = DeuteriumQ2Min(); }
 
   double R = fNuclSupprD2->Evaluate(Q2);
   return R;

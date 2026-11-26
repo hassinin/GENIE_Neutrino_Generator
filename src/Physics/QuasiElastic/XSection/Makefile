@@ -20,9 +20,15 @@ EXTRA_EXT_LIBS    = $(GPUSPLINE_LIBS)
 all     : rootcint lib lib-link
 install : install-inc install-lib
 
+ifeq ($(strip $(GOPT_ENABLE_GPU)),YES)
+EXTRA_EXT_LIBS += -L$(GENIE_LIB_PATH) -lGPhNuclSt
+QELXSec.o: $(GENIE)/src/Physics/XSectionIntegration/GpuQ2IntegralI.h
+endif
+
 # Rebuild when ./configure changes GPU support. QELGpuUtils is a .cpp file so
 # rootcling never parses its header (which pulls in the GPU toolkit headers).
-NewQELXSec.o QELGpuUtils.o: $(GENIE)/src/make/Make.config QELGpuUtils.h \
+QELXSec.o: QELXSec.h AhrensNCELPXSec.h RosenbluthPXSec.h $(GENIE)/src/Physics/NuclearState/NuclearData.h
+QELXSec.o NewQELXSec.o QELGpuUtils.o: $(GENIE)/src/make/Make.config QELGpuUtils.h \
   $(wildcard $(GENIE)/gpu_spline/include/gpu_spline/*.h)
 QELGpuUtils.o: QELGpuUtils.cpp
 	$(CXX) -c $(CXXFLAGS) $(CPPFLAGS) $< -o $@

@@ -176,7 +176,11 @@ void RosenbluthPXSec::Configure(string config)
 //____________________________________________________________________________
 void RosenbluthPXSec::LoadConfig(void)
 {
-  fElFFModel = 0;
+  if (fCleanUpfElFFModel) {
+    delete fElFFModel;
+    fElFFModel = nullptr;
+    fCleanUpfElFFModel = false;
+  }
 
   // Cross section scaling factor
   GetParam( "QEL-EM-XSecScale", fXSecEMScale ) ;
@@ -190,9 +194,9 @@ void RosenbluthPXSec::LoadConfig(void)
   bool useFFTE = false ;
   GetParam( "UseElFFTransverseEnhancement", useFFTE ) ;
   if( useFFTE ) {
-    const ELFormFactorsModelI* sub_alg = fElFFModel;
-    fElFFModel = dynamic_cast<const ELFormFactorsModelI *> ( this -> SubAlg("TransverseEnhancement") ) ;
-    dynamic_cast<const TransverseEnhancementFFModel*>(fElFFModel)->SetElFFBaseModel( sub_alg );
+    const auto* enhancement=dynamic_cast<const TransverseEnhancementFFModel*>(SubAlg("TransverseEnhancement"));
+    assert(enhancement);
+    fElFFModel=enhancement->CloneWithBase(fElFFModel);
     fCleanUpfElFFModel = true;
   }
   fELFF.SetModel(fElFFModel);

@@ -21,6 +21,7 @@
 #ifndef _PHOTON_COH_PXSEC_H_
 #define _PHOTON_COH_PXSEC_H_
 
+#include <memory>
 #include "Framework/EventGen/XSecAlgorithmI.h"
 #include "Physics/HELepton/XSection/Born.h"
 
@@ -46,13 +47,16 @@ public:
   void Configure(string config);
 
 private:
+  friend class HELeptonXSec;
+  double Diffuseness() const;
+  double RadiusScale() const;
   void   LoadConfig (void);
   double F2_Q       (double Q, double r0) const; //EM Nuclear Form-factor
 
   
   const XSecIntegratorI *        fXSecIntegrator;     ///< diff. xsec integrator
 
-  Born * born;
+  std::shared_ptr<Born> fBorn = std::make_shared<Born>();
 
 };
 

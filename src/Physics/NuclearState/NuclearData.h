@@ -29,6 +29,9 @@ public:
   static NuclearData * Instance (void);
 
   double DeuteriumSuppressionFactor(double Q2);
+  const Spline& DeuteriumSuppressionSpline() const { return *fNuclSupprD2; }
+  static constexpr double DeuteriumQ2Min() { return 3.e-5; }
+  static constexpr double DeuteriumQ2Max() { return 0.20; }
 
 private:
   NuclearData();

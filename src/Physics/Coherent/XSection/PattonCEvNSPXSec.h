@@ -45,6 +45,7 @@ public:
   void Configure (string param_set);
 
 private:
+  friend class CEvNSXSec;
 
   void LoadConfig(void);
 

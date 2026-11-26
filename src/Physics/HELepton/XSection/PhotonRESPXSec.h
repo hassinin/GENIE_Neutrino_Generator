@@ -21,6 +21,7 @@
 #ifndef _PHOTON_RES_PXSEC_H_
 #define _PHOTON_RES_PXSEC_H_
 
+#include <memory>
 #include "Framework/EventGen/XSecAlgorithmI.h"
 #include "Physics/HELepton/XSection/Born.h"
 
@@ -46,6 +47,7 @@ public:
   void Configure(string config);
 
 private:
+  friend class HELeptonXSec;
   void   LoadConfig (void);
 
   const XSecIntegratorI *        fXSecIntegrator;     ///< diff. xsec integrator
@@ -55,7 +57,7 @@ private:
   double fQ2PDFmin;
   double fxPDFmin;
 
-  Born * born;
+  std::shared_ptr<Born> fBorn = std::make_shared<Born>();
 
 
 };

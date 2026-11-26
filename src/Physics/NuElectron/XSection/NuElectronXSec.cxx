@@ -8,6 +8,7 @@
 */
 //____________________________________________________________________________
 
+#include "Physics/NuElectron/XSection/ElectronIntegralGPU.h"
 #include <TMath.h>
 #include <Math/IFunction.h>
 #include <Math/Integrator.h>
@@ -53,6 +54,10 @@ double NuElectronXSec::Integrate(
      return 0;
   }
   Range1D_t yl = kps.Limits(kKVy);
+#ifdef __GENIE_GPU_ENABLED__
+  double total;
+  if (ElectronIntegralGPU::Integrate(model,*in,yl,fGSLRelTol,fGSLMaxEval,total)) return total;
+#endif
 
   LOG("NuEXSec", pDEBUG) << "y = (" << yl.min << ", " << yl.max << ")";
 

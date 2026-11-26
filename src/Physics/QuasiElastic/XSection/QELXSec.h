@@ -20,6 +20,7 @@
 #define _QEL_XSEC_H_
 
 #include "Physics/XSectionIntegration/XSecIntegratorI.h"
+#include "Framework/Utils/Range1.h"
 
 namespace genie {
 
@@ -41,6 +42,7 @@ public:
   void Configure(string config);
 
 private:
+  bool TryElasticGPU(const XSecAlgorithmI*, const Interaction&, Range1D_t, double&) const;
 
   void LoadConfig (void);
 
