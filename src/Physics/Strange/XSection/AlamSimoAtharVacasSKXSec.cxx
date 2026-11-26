@@ -7,6 +7,14 @@
 */
 //____________________________________________________________________________
 
+#include "Framework/Conventions/GBuild.h"
+#ifdef __GENIE_GPU_ENABLED__
+#include "Physics/Strange/XSection/AlamSimoAtharVacasSKPXSec2014.h"
+#include "gpu_spline/single_kaon.h"
+#include "gpu_spline/gpu_hadron_tensor.h"
+#include "gpu_spline/gpu_status.h"
+#include <typeinfo>
+#endif
 #include <TMath.h>
 #include <Math/IFunction.h>
 #include <Math/IntegratorMultiDim.h>
@@ -115,6 +123,23 @@ double AlamSimoAtharVacasSKXSec::Integrate(
   LOG("SKXSec", pDEBUG)
        << "Lepton/Kaon KE integration range = [" << 0.0 << ", " << tmax << "]";
 
+#ifdef __GENIE_GPU_ENABLED__
+  if (gpuspline::GpuHadronTensor::IsGpuEnabled() && typeid(*model)==typeid(AlamSimoAtharVacasSKPXSec2014)) {
+    SingleKaonPoint point{};
+    if (static_cast<const AlamSimoAtharVacasSKPXSec2014&>(*model).PreparePoint(*in,point)) {
+      double total;
+      try {
+        if (gpu_spline::SingleKaonIntegral(point,Enu,tmax,fGSLRelTol,fGSLMaxEval,
+                                           gpuspline::GpuHadronTensor::DefaultDevice(),total)) {
+          gpu_spline::RecordDeviceIntegral();
+          return total;
+        }
+      } catch (const gpu_spline::GpuDeviceError& e) {
+        if (gpu_spline::DisableGpu(e.what())) LOG("SKXSec",pWARN) << e.what();
+      }
+    }
+  }
+#endif
   Interaction * interaction = new Interaction(*in);
   interaction->SetBit(kISkipProcessChk);
   interaction->SetBit(kISkipKinematicChk);

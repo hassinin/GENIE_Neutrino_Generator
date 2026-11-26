@@ -65,6 +65,7 @@ OBJS        := $(OBJ_DIR)/gpu_spline_kernel.o \
                $(OBJ_DIR)/gpu_hadron_tensor_kernel.o \
                $(OBJ_DIR)/leptonic_integral.o \
                $(OBJ_DIR)/he_electron.o \
+               $(OBJ_DIR)/single_kaon.o \
                $(OBJ_DIR)/coherent_pion.o \
                $(OBJ_DIR)/dis.o \
                $(OBJ_DIR)/resonance.o \
@@ -108,6 +109,9 @@ $(OBJ_DIR)/leptonic_integral.o: src/leptonic_integral.cu include/gpu_spline/lept
 	$(DEVCC) $(NVCCFLAGS) $(NOFMA_DEV) -I../src -c $< -o $@
 
 $(OBJ_DIR)/he_electron.o: src/he_electron.cu include/gpu_spline/he_electron.h ../src/Physics/HELepton/XSection/PhotonBorn.h
+	$(DEVCC) $(NVCCFLAGS) $(NOFMA_DEV) -I../src -c $< -o $@
+
+$(OBJ_DIR)/single_kaon.o: src/single_kaon.cu ../src/Physics/Strange/XSection/SingleKaonPoint.h ../src/Physics/Strange/XSection/SingleKaonMatrix.icc
 	$(DEVCC) $(NVCCFLAGS) $(NOFMA_DEV) -I../src -c $< -o $@
 
 $(OBJ_DIR)/coherent_pion.o: src/coherent_pion.cu ../src/Physics/Coherent/XSection/CoherentPionIntegral.h

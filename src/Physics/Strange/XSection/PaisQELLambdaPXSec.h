@@ -29,6 +29,10 @@
 #define _PAIS_QEL_LAMBDA_PARTIAL_XSEC_H_
 
 #include "Framework/EventGen/XSecAlgorithmI.h"
+#include "Framework/Conventions/GBuild.h"
+#ifdef __GENIE_GPU_ENABLED__
+#include "Physics/XSectionIntegration/GpuQ2IntegralI.h"
+#endif
 #include "Physics/QuasiElastic/XSection/QELFormFactors.h"
 
 namespace genie {
@@ -36,7 +40,11 @@ namespace genie {
 class QELFormFactorsModelI;
 class XSecIntegratorI;
 
-class PaisQELLambdaPXSec : public XSecAlgorithmI {
+class PaisQELLambdaPXSec : public XSecAlgorithmI
+#ifdef __GENIE_GPU_ENABLED__
+  , public GpuQ2IntegralI
+#endif
+{
 
 public:
   PaisQELLambdaPXSec();
@@ -55,6 +63,10 @@ public:
   void Configure (string param_set);
 
 private:
+#ifdef __GENIE_GPU_ENABLED__
+  bool IntegrateQ2GPU(const Interaction&,Range1D_t,double,unsigned,int,double&) const override;
+#endif
+
   void  LoadConfig (void);
   double MHyperon(const Interaction * interaction) const;
 

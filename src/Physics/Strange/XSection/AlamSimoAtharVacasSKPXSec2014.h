@@ -23,6 +23,7 @@
 #define _ALAM_SIMO_ATHAR_VACAS_SINGLE_KAON_PXSEC_2014_H_
 
 #include "Framework/EventGen/XSecAlgorithmI.h"
+#include "Physics/Strange/XSection/SingleKaonPoint.h"
 
 namespace genie {
 
@@ -51,30 +52,9 @@ private:
 
   const XSecIntegratorI * fXSecIntegrator;  ///< cross section integrator
 
-  // Calculate matrix elements
-  double Amatrix_NN(double theta, double phikq) const;
-  double Amatrix_NP(double theta, double phikq) const;
-  double Amatrix_PP(double theta, double phikq) const;
-
-  // Physics parameters set globally
-  // The names of these parameters in the code match the convention in the original FORTRAN code
-  // They are used in the matrix element calculations which are thousands of lines long
-  // We try to change as little as possible, so keep these names
-  double amLam, amEta, Vus, fpi, d, f, g, amup, amun, Fm1, Fm2;
-
-  // Interaction parameters set locally
-  // These are set event-by-event, and used in the matrix element calculation which is thousands
-  // of lines long. The names are kept from the original FORTRAN code
-  // They are mutable because the XSec routine must be const in GENIE, but they are needed in the
-  // matrix element calculations which are separate functions
-  mutable int leptonPDG, reactionType;
-  mutable double aml, amSig, amk, ampi, am;
-  mutable double Enu, Ekaon, pkvec;
-
-  // Output calculated by cross-section function
-  // essentially returned by reference by the matrix element calculations
-  // mutable because XSec routine must be const in GENIE
-  mutable double Elep, alepvec, aqvec, angkq, aq0;
+  friend class AlamSimoAtharVacasSKXSec;
+  bool PreparePoint(const Interaction&,SingleKaonPoint&) const;
+  SingleKaonPoint fParameters{};
 
 };
 
