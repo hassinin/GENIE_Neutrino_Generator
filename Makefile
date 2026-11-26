@@ -97,9 +97,9 @@ physics-neutrino-scattering-modes: framework physics-nuclear-environment physics
 	cd ${GENIE}/src/Physics/Charm/XSection                   &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/Coherent/XSection                &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/Coherent/EventGen                &&  $(MAKE) &&   \
+	cd ${GENIE}/src/Physics/DeepInelastic/NuclearModel       &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/DeepInelastic/XSection           &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/DeepInelastic/EventGen           &&  $(MAKE) &&   \
-	cd ${GENIE}/src/Physics/DeepInelastic/NuclearModel       &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/Diffractive/XSection             &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/Diffractive/EventGen             &&  $(MAKE) &&   \
 	cd ${GENIE}/src/Physics/HELepton/XSection                &&  $(MAKE) &&   \

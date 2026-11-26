@@ -21,6 +21,11 @@ EXTRA_EXT_LIBS    =
 all     : rootcint lib lib-link
 install : install-inc install-lib
 
+GRV98Grid.o GRV98LO.o: GRV98LO.h $(GENIE)/src/make/Make.config
+ifeq ($(strip $(GOPT_ENABLE_GPU)),YES)
+GRV98Grid.o: $(GENIE)/gpu_spline/include/gpu_spline/grv98.h
+endif
+
 # Include standard package makefile targets
 #
 include $(GENIE)/src/make/Make.std-package-targets

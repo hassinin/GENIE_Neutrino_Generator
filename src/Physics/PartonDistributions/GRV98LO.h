@@ -34,6 +34,8 @@
 
 #include <memory>
 
+namespace gpu_spline { struct GrvGrid; }
+
 namespace genie {
 
 class GRV98LO: public PDFModelI {
@@ -62,7 +64,12 @@ public:
   void Configure (const Registry & config);
   void Configure (string config);
 
+  // Exact interpolation table from the configured native PDF.
+  const gpu_spline::GrvGrid* GpuGrid() const;
+
 private:
+  mutable bool fGpuGridAttempted = false; //!
+  mutable std::shared_ptr<const gpu_spline::GrvGrid> fGpuGrid; //!
 
   void Initialize   (void);
 

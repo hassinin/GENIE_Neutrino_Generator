@@ -28,6 +28,7 @@
 namespace genie {
 
 class HadronizationModelI;
+class CacheBranchFx;
 
 class KNOTunedQPMDISPXSec : public XSecAlgorithmI {
 
@@ -47,8 +48,10 @@ public:
   void Configure(string config);
 
 private:
+  friend class DISXSec;
   void   LoadConfig                  (void);
-  double DISRESJoinSuppressionFactor (const Interaction * in) const;
+  double DISRESJoinSuppressionFactor (const Interaction * in,
+                                      const CacheBranchFx ** cache = nullptr) const;
 
   const AGKYLowW2019 *    fHadronizationModel; ///< hadronic multip. model
   const QPMDISPXSec *         fDISModel ;

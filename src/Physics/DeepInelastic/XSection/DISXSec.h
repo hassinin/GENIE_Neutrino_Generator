@@ -39,6 +39,8 @@ public:
   void Configure(string config);
 
 private:
+  bool PartonIntegralGPU(const XSecAlgorithmI*, const Interaction&, Range1D_t w, Range1D_t q2,
+                         double& result) const;
   void   LoadConfig (void);
 
   void   CacheFreeNucleonXSec(const XSecAlgorithmI * model, const Interaction * in) const;

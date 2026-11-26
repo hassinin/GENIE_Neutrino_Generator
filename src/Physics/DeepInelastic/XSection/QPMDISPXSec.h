@@ -24,6 +24,8 @@
 #include "Framework/EventGen/XSecAlgorithmI.h"
 #include "Physics/DeepInelastic/XSection/DISStructureFunc.h"
 
+namespace gpu_spline { struct GrvGrid; struct BodekYangDIS; }
+
 namespace genie {
 
 class DISStructureFuncModelI;
@@ -42,12 +44,17 @@ public:
   double Integral        (const Interaction * i) const;
   bool   ValidProcess    (const Interaction * i) const;
 
+  // Resolve a device representation of the configured structure functions.
+  // The model owns the grid until it is reconfigured.
+  const gpu_spline::GrvGrid* BodekYangGrid(const Interaction&, gpu_spline::BodekYangDIS&) const;
+
   // overload the Algorithm::Configure() methods to load private data
   // members from configuration options
   void Configure(const Registry & config);
   void Configure(string config);
 
 private:
+  friend class DISXSec;
   void   LoadConfig                  (void);
 
   mutable DISStructureFunc fDISSF;

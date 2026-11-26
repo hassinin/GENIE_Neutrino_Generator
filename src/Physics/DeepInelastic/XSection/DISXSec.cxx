@@ -17,6 +17,9 @@
 #include "Framework/Conventions/Constants.h"
 #include "Framework/Conventions/Controls.h"
 #include "Framework/Conventions/GBuild.h"
+#ifdef __GENIE_GPU_ENABLED__
+#include "gpu_spline/gpu_hadron_tensor.h"
+#endif
 #include "Framework/Conventions/Units.h"
 #include "Framework/Messenger/Messenger.h"
 #include "Framework/Numerical/GSLUtils.h"
@@ -144,6 +147,12 @@ double DISXSec::Integrate(
 
      double xsec = 0.;
 
+#ifdef __GENIE_GPU_ENABLED__
+     if (phsp_ok && PartonIntegralGPU(model, *interaction, Wl, Q2l, xsec)) {
+       delete interaction;
+       return xsec;
+     }
+#endif
      if(phsp_ok) {
        ROOT::Math::IBaseFunctionMultiDim * func =
           new utils::gsl::d2XSec_dWdQ2_E(model, interaction);
@@ -267,6 +276,10 @@ void DISXSec::CacheFreeNucleonXSec(const XSecAlgorithmI *model,
       new utils::gsl::d2XSec_dWdQ2_E(model, interaction);
 
   // Compute the cross section at the given set of knots
+#ifdef __GENIE_GPU_ENABLED__
+  const bool report_gpu = gpuspline::GpuHadronTensor::IsGpuRequested();
+  int positive_knots = 0, device_knots = 0;
+#endif
   for (int ie = 0; ie < nknots; ie++) {
     double Ev = E[ie];
     TLorentzVector p4(0, 0, Ev, Ev);
@@ -285,7 +298,14 @@ void DISXSec::CacheFreeNucleonXSec(const XSecAlgorithmI *model,
           (Q2l.min >= 0. && Q2l.max >= 0. && Q2l.max >= Q2l.min &&
             Wl.min >= 0. &&  Wl.max >= 0. &&  Wl.max >=  Wl.min);
 
+      bool integrate_native = phsp_ok;
+#ifdef __GENIE_GPU_ENABLED__
       if (phsp_ok) {
+        integrate_native = !PartonIntegralGPU(model, *interaction, Wl, Q2l, xsec);
+        if (!integrate_native && xsec > 0.) ++device_knots;
+      }
+#endif
+      if (integrate_native) {
         ROOT::Math::IntegrationMultiDim::Type ig_type =
             utils::gsl::IntegrationNDimTypeFromString(fGSLIntgType);
         double abstol = 1; // We mostly care about relative tolerance.
@@ -310,10 +330,18 @@ void DISXSec::CacheFreeNucleonXSec(const XSecAlgorithmI *model,
         << "Caching: XSec[DIS] (E = " << Ev
         << " GeV) = " << xsec / (1E-38 * units::cm2) << " x 1E-38 cm^2";
     cache_branch->AddValues(Ev, xsec);
+#ifdef __GENIE_GPU_ENABLED__
+    if (xsec > 0.) ++positive_knots;
+#endif
   } // ie
 
   // Create the spline
   cache_branch->CreateSpline();
+#ifdef __GENIE_GPU_ENABLED__
+  if (report_gpu)
+    LOG("DISXSec",pNOTICE) << "GPU cache coverage " << key << " | " << device_knots
+                           << "/" << positive_knots << " positive cache knots used GPU integration";
+#endif
 
   delete[] E;
   delete func;

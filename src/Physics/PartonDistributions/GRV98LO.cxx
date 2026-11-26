@@ -159,6 +159,8 @@ void GRV98LO::Configure(string config)
 //____________________________________________________________________________
 void GRV98LO::Initialize(void)
 {
+  fGpuGrid.reset();
+  fGpuGridAttempted = false;
   fInitialized = false;
 
   const char * genie_dir = gSystem->Getenv("GENIE");

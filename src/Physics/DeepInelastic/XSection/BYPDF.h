@@ -26,6 +26,7 @@ namespace genie {
 
 class BYPDF : public PDFModelI {
 
+  friend class QPMDISPXSec;
 public:
 
   BYPDF();

@@ -87,13 +87,15 @@ bool KNOTunedQPMDISPXSec::ValidProcess(const Interaction *interaction) const {
 }
 //____________________________________________________________________________
 double
-KNOTunedQPMDISPXSec::DISRESJoinSuppressionFactor(const Interaction *in) const {
+KNOTunedQPMDISPXSec::DISRESJoinSuppressionFactor(const Interaction *in,
+                                                const CacheBranchFx ** used_cache) const {
   // Computes suppression factors for the DIS xsec under the used DIS/RES join
   // scheme. Since this is a 'low-level' algorithm that is being called many
   // times per generated event or computed cross section spline, the suppression
   // factors would be cached to avoid calling the hadronization model too often.
   //
   double R = 0, Ro = 0;
+  if (used_cache) *used_cache = nullptr;
 
   const double Wmin = kNeutronMass + kPionMass + 1E-3;
 
@@ -184,6 +186,7 @@ KNOTunedQPMDISPXSec::DISRESJoinSuppressionFactor(const Interaction *in) const {
     } // cache data
 
     // get the reduction factor from the cache branch
+    if (used_cache) *used_cache = cbr;
     if (Wo > Wmin && Wo < fWcut) {
       const CacheBranchFx &cache_branch = (*cbr);
       R = cache_branch(Wo);

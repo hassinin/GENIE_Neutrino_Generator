@@ -36,6 +36,10 @@
 #include <Math/IFunction.h>
 
 #include "Framework/EventGen/XSecAlgorithmI.h"
+#include "Framework/Conventions/GBuild.h"
+#ifdef __GENIE_GPU_ENABLED__
+#include "Physics/XSectionIntegration/GpuQ2IntegralI.h"
+#endif
 //#include "Numerical/GSFunc.h"
 
 namespace genie {
@@ -45,7 +49,11 @@ class PDFModelI;
 class IntegratorI;
 class XSecIntegratorI;
 
-class KovalenkoQELCharmPXSec : public XSecAlgorithmI {
+class KovalenkoQELCharmPXSec : public XSecAlgorithmI
+#ifdef __GENIE_GPU_ENABLED__
+  , public GpuQ2IntegralI
+#endif
+{
 
 public:
   KovalenkoQELCharmPXSec();
@@ -64,6 +72,10 @@ public:
   void Configure (string param_set);
 
 private:
+#ifdef __GENIE_GPU_ENABLED__
+  bool IntegrateQ2GPU(const Interaction&,Range1D_t,double,unsigned,int,double&) const override;
+#endif
+
   void  LoadConfig (void);
 
   double ZR    (const Interaction * interaction)  const;

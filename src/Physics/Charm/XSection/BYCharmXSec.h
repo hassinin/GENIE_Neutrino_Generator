@@ -25,6 +25,7 @@ public:
   void Configure (string param_set);
 
 private:
+  friend class DISXSec;
   bool initilized = false;
   const QPMDISStrucFuncBase * fDISSFModel ;
   const XSecIntegratorI *        fXSecIntegrator;     ///< diff. xsec integrator

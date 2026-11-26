@@ -28,6 +28,7 @@ namespace genie {
 
 class BY00StrucFunc : public QPMDISStrucFuncBase {
 
+  friend class QPMDISPXSec;
 public:
   BY00StrucFunc();
   BY00StrucFunc(string config);

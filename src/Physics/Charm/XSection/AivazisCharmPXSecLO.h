@@ -48,6 +48,7 @@ public:
   void Configure (string param_set);
 
 private:
+  friend class DISXSec;
 
   void LoadConfig(void);
 
