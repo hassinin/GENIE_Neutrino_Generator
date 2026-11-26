@@ -38,6 +38,7 @@
 #include "Framework/Utils/PrintUtils.h"
 
 #include "Framework/EventGen/XSecAlgorithmI.h"
+#include "Physics/HadronTensors/TensorContractionBatch.h"
 
 using namespace genie;
 using namespace genie::controls;
@@ -167,6 +168,7 @@ void QELEventGeneratorMartini::SelectLeptonKinematics (GHepRecord * event) const
   LOG("Kinematics", pDEBUG) << "Max XSec = " << XSecMax;
 
   // loop over different (randomly) selected T and Costh
+  TensorContractionBatch proposals(have_nucleus);
   while (!accept) {
       iter++;
       if(iter > maxIter) {
@@ -182,8 +184,7 @@ void QELEventGeneratorMartini::SelectLeptonKinematics (GHepRecord * event) const
       }
 
       // generate random kinetic energy T and Costh
-      T = TMin + (TMax-TMin)*rnd->RndKine().Rndm();
-      Costh = CosthMin + (CosthMax-CosthMin)*rnd->RndKine().Rndm();
+      proposals.NextUniform(rnd->RndKine(), TMin, TMax, CosthMin, CosthMax, T, Costh);
 
       // Calculate useful values for judging this choice
       Plep = TMath::Sqrt( T * (T + (2.0 * LepMass)));  // ok is sqrt(E2 - m2)

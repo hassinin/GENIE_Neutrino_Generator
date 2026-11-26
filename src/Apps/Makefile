@@ -102,7 +102,7 @@ $(GENIE_BIN_PATH)/gevmerge: gEvMerge.o $(call find_libs,gevmerge)
 	@echo "** Building gevmerge"
 	$(LD) $(LDFLAGS) gEvMerge.o $(LIBRARIES) -o $(GENIE_BIN_PATH)/gevmerge
 # --use-gpu handling is compiled in or out depending on ./configure --enable-gpu.
-gMakeSplines.o: $(GENIE)/src/make/Make.config
+gEvGen.o gMakeSplines.o: $(GENIE)/src/make/Make.config
 
 
 # a simple/generic gevgen event generation app
