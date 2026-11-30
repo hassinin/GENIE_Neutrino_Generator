@@ -21,6 +21,7 @@
 #include <Math/IFunction.h>
 #include <Math/IntegratorMultiDim.h>
 #include "Framework/Numerical/MathUtils.h"
+#include <functional>
 
 namespace genie {
 
@@ -72,6 +73,8 @@ namespace mec   {
   double GetMaxXSecTlctl( const XSecAlgorithmI& xsec_model,
     const Interaction& inter, const double tolerance = 0.01,
     const double safety_factor = 1.2, const int max_n_layers = 100 );
+  double GetMaxXSecTlctl( const std::function<double(const Interaction*)>& density,
+    const Interaction& inter, double tolerance, double safety_factor, int max_n_layers = 100 );
 
   // Hard-coded bounds for the scan over phase space in GetMaxXSecTlctl.
   // These are based on the upper limits in the current set of SuSAv2 hadron

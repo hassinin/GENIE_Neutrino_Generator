@@ -13,6 +13,15 @@
 
 #include <TMath.h>
 #include <memory>
+#include <algorithm>
+#include <numeric>
+#include <cmath>
+#include <sstream>
+#include <cstdlib>
+#include <stdexcept>
+#include "Physics/Multinucleon/EventGen/Valencia2020Kinematics.h"
+#include "Physics/Multinucleon/EventGen/Valencia2020NuWro.h"
+#include "Physics/Multinucleon/XSection/Valencia2020NuWroAcceptance.h"
 #include "Math/Minimizer.h"
 #include "Math/Factory.h"
 
@@ -29,13 +38,14 @@
 #include "Framework/GHEP/GHepRecord.h"
 #include "Framework/Messenger/Messenger.h"
 #include "Physics/Common/PrimaryLeptonUtils.h"
+#include "Physics/Common/VertexGenerator.h"
 #include "Physics/Multinucleon/EventGen/MECGenerator.h"
 #include "Physics/Multinucleon/XSection/MECUtils.h"
 #include "Physics/Multinucleon/XSection/SuSAv2MECPXSec.h"
 #include "Physics/Multinucleon/XSection/MartiniEricsonChanfrayMarteauMECPXSec2024.h"
+#include "Physics/Multinucleon/XSection/Valencia2020MECPXSec.h"
 
 #include "Physics/NuclearState/NuclearModelI.h"
-//#include "Physics/Multinucleon/XSection/MECHadronTensor.h"
 #include "Physics/HadronTensors/HadronTensorI.h"
 #include "Framework/Numerical/RandomGen.h"
 #include "Framework/ParticleData/PDGCodes.h"
@@ -64,7 +74,36 @@ EventRecordVisitorI("genie::MECGenerator", config)
 //___________________________________________________________________________
 MECGenerator::~MECGenerator()
 {
-
+  this->PrintValencia2020Summary();
+}
+//___________________________________________________________________________
+void MECGenerator::PrintValencia2020Summary(void) const
+{
+  // Unconditional (not subject to message thresholds): the user must see
+  // how many Valencia2020 events were discarded or used a fallback.
+  if (fValenciaGenerated + fValenciaSkipped > 0) {
+    std::cerr << "\n[Valencia2020 summary] hadronized=" << fValenciaGenerated
+      << " skipped=" << fValenciaSkipped << " (hadronic exhaustion " << fValenciaSkippedHadronic
+      << ", lepton stage " << fValenciaSkipped-fValenciaSkippedHadronic << ")";
+    if (fValenciaNuWroChargeAndEnergy)
+      std::cerr << " charge_and_energy=NuWro";
+    if (fValenciaRemovalIgnored)
+      std::cerr << " removal_energy=ignored("
+        << (fValenciaNuWroChargeAndEnergy ? "NuWroChargeAndEnergy" : "NuWroCompatible") << ")";
+    else if (fValenciaRemovalEnergy)
+      std::cerr << " removal_energy_charged=" << fValenciaRemovalCharged
+        << " removal_energy_fallbacks=" << fValenciaRemovalFallbacks;
+    else
+      std::cerr << " removal_energy=off";
+    if (fValenciaNuWro3p3h)
+      std::cerr << " nuwro_3p3h_pauli_flag=" << fValenciaNuWro3p3hPauli << "/" << fValenciaNuWro3p3h;
+    std::cerr << " envelope_raises=" << fValenciaEnvelopeRaises
+      << " dense_envelope_fallbacks=" << fValenciaDenseFallbacks
+      << " envelope_inflation=" << fValenciaEnvelopeInflation << "\n"
+      << "[Valencia2020 summary] Skipped events were regenerated from scratch (process"
+         " reselected), so the skipped fraction is the MEC rate deficit; fallbacks keep"
+         " the event but do not charge removal energy.\n";
+  }
 }
 //___________________________________________________________________________
 void MECGenerator::ProcessEventRecord(GHepRecord * event) const
@@ -111,6 +150,11 @@ void MECGenerator::ProcessEventRecord(GHepRecord * event) const
       // copy of an earlier version of the `DecayNucleonCluster` method here - but, watch
       // for this...
       this -> DecayNucleonCluster(event);
+  } else if (fXSecModel->Id().Name() == "genie::Valencia2020MECPXSec") {
+      if (!fValenciaVertexGenerator) LoadValencia2020Config();
+      const Valencia2020Selection selection = this->SelectValencia2020LeptonKinematics(event);
+      this->GenerateValencia2020Hadrons(event, selection);
+      event->Summary()->ExclTagPtr()->SetValencia2020();
   }
   else {
       LOG("MECGenerator",pFATAL) <<
@@ -1586,6 +1630,623 @@ void MECGenerator::GenerateNSVInitialHadrons(GHepRecord * event) const
     interaction->KinePtr()->SetHadSystP4(p4final_cluster);
 }
 //___________________________________________________________________________
+MECGenerator::Valencia2020Selection
+MECGenerator::SelectValencia2020LeptonKinematics(GHepRecord* event) const
+{
+  Valencia2020Selection selection;
+  Interaction* interaction = event->Summary();
+  Kinematics* kinematics = interaction->KinePtr();
+  const auto vXSec = dynamic_cast<const Valencia2020MECPXSec*>(fXSecModel);
+  const bool nuwro = vXSec && vXSec->NuWroCompatible();
+  const bool nuwro_charge_and_energy = nuwro || fValenciaNuWroChargeAndEnergy;
+  {
+    // Valencia2020 chooses the nucleon cluster itself; an interaction that
+    // already carries one comes from SetDiNucleonCode=true, whose per-cluster
+    // splines drop 3p3h. Configuration error: stop at the first event.
+    const int hit = interaction->InitState().Tgt().HitNucPdg();
+    if (pdg::IsNucleonCluster(hit)) {
+      LOG("MEC", pFATAL) << "Valencia2020 requires inclusive MEC interactions; got hit"
+        " nucleon-cluster code " << hit << ". Set SetDiNucleonCode=false in"
+        " MECInteractionListGenerator for this tune and regenerate splines.";
+      exit(78);
+    }
+  }
+  if (nuwro_charge_and_energy && fValenciaRemovalEnergy && !fValenciaRemovalIgnored) {
+    fValenciaRemovalIgnored = true;
+    LOG("MEC", pWARN) << "Valencia2020-RemovalEnergy=true is ignored with NuWro primary energy accounting.";
+  }
+
+  double Enu = interaction->InitState().ProbeE(kRfLab);
+  int NuPDG = interaction->InitState().ProbePdg();
+
+  TLorentzVector v4(*event->Probe()->X4());
+  TLorentzVector tempp4(0., 0., 0., 0.);
+
+  double Costh = 0.0;
+  double CosthMax = 1.0;
+  double CosthMin = -1.0;
+
+  double T = 0.0;
+  double LepMass = interaction->FSPrimLepton()->Mass();
+  double TMax = Enu - LepMass;
+  double TMin = 0.0;
+
+  double Plep = 0.0;
+  double Elep = 0.0;
+  double Q0 = 0.0;
+  double Q3 = 0.0;
+  double Q2 = 0.0;
+
+  double q3max = (fQ3Max > 0.0) ? fQ3Max : 1.2;
+
+  if (Enu < q3max) {
+    TMin = 0.;
+    CosthMin = -1.;
+  } else {
+    TMin = TMath::Sqrt(TMath::Power(LepMass, 2) + TMath::Power(Enu - q3max, 2)) - LepMass;
+    CosthMin = TMath::Sqrt(1. - TMath::Power(q3max / Enu, 2));
+  }
+
+  RandomGen* rnd = RandomGen::Instance();
+  bool accept = false;
+  unsigned int iter = 0;
+  unsigned int maxIter = kRjMaxIterations;
+
+  const auto key = std::make_tuple(interaction->InitState().Tgt().Pdg(), NuPDG, Enu, fXSecModel);
+  auto found = fValenciaMaxima.find(key);
+  double XSecMax;
+  if (found != fValenciaMaxima.end()) XSecMax = found->second;
+  else {
+    // Inflation > 1 only after an underestimate was caught at some energy.
+    const auto proposal = [&](const Interaction* i) {
+      if (!vXSec) return fXSecModel->XSec(i,kPSTlctl);
+      const auto w=vXSec->ProposalWeights(i);
+      return std::accumulate(w.begin(),w.end(),0.);
+    };
+    XSecMax = fValenciaEnvelopeInflation *
+      utils::mec::GetMaxXSecTlctl(proposal, *interaction, 0.001, 2.0);
+    // The layered scan can miss the thin support just above the MEC onset.
+    // Fall back to a dense scan of the exact box sampled below.
+    if (!(XSecMax > 0.) || !std::isfinite(XSecMax)) {
+      XSecMax = Valencia2020DenseEnvelope(*interaction, TMin, TMax, CosthMin, q3max);
+      ++fValenciaDenseFallbacks;
+      LOG("MEC", pWARN) << "Valencia2020: layered envelope scan found no support at E = "
+        << Enu << " GeV; dense scan gives " << XSecMax;
+    }
+    // Bound the cache for continuous-energy beams; never approximate energy keys.
+    if (fValenciaMaxima.size() >= 256) fValenciaMaxima.clear();
+    fValenciaMaxima[key] = XSecMax;
+  }
+  if (!(XSecMax > 0.) || !std::isfinite(XSecMax))
+    SkipValencia2020Event(event, kKineGenErr,
+      "no Valencia2020 support in the sampled (Tl, cos) box at this energy");
+
+
+  while (!accept) {
+    ++iter;
+    if (iter > maxIter) {
+      LOG("MEC", pWARN) << "Valencia2020: Couldn't select valid (Tl, Costh) after " << iter << " iterations";
+      SkipValencia2020Event(event, kKineGenErr,
+        "couldn't select Valencia2020 lepton kinematics within the iteration limit");
+    }
+
+    T = TMin + (TMax - TMin) * rnd->RndKine().Rndm();
+    Costh = CosthMin + (CosthMax - CosthMin) * rnd->RndKine().Rndm();
+
+    Plep = TMath::Sqrt(T * (T + 2.0 * LepMass));
+    Q3 = TMath::Sqrt(Plep * Plep + Enu * Enu - 2.0 * Plep * Enu * Costh);
+    Q0 = Enu - (T + LepMass);
+    Q2 = Q3 * Q3 - Q0 * Q0;
+
+    if (Q3 < q3max && (nuwro || Q2 >= genie::controls::kMinQ2Limit)) {
+      kinematics->SetKV(kKVTl, T);
+      kinematics->SetKV(kKVctl, Costh);
+
+      std::array<double,4> weights{};
+      double x_tot=0.;
+      if (vXSec) {
+        weights=vXSec->ProposalWeights(interaction);
+        x_tot=std::accumulate(weights.begin(),weights.end(),0.);
+      } else {
+        x_tot = fXSecModel->XSec(interaction, kPSTlctl);
+      }
+
+      if (x_tot > XSecMax) {
+        // Envelope too small: rebuild it densely, never below 2x this point,
+        // and restart the draw, so this event is sampled correctly. Raise the
+        // inflation applied to all later new envelopes by the same ratio, so
+        // continuous-energy beams (which never reuse a cache entry) are
+        // protected too. Events accepted before this point used a bound that
+        // was too small somewhere; the count is in the end-of-job summary.
+        const double rebuilt = std::max(2.*x_tot,
+          Valencia2020DenseEnvelope(*interaction, TMin, TMax, CosthMin, q3max));
+        fValenciaEnvelopeInflation *= rebuilt/XSecMax;
+        ++fValenciaEnvelopeRaises;
+        LOG("MEC", pWARN) << "Valencia2020 rejection bound exceeded at E = " << Enu
+          << " GeV: " << x_tot << " > " << XSecMax << "; envelope raised to " << rebuilt
+          << ", envelope inflation for new energies now " << fValenciaEnvelopeInflation
+          << ". Earlier events may have used a bound that was too small.";
+        XSecMax = rebuilt;
+        fValenciaMaxima[key] = XSecMax;
+        continue;
+      }
+
+      accept = (x_tot > XSecMax * rnd->RndKine().Rndm());
+
+      if (accept) {
+        double pick = rnd->RndKine().Rndm()*x_tot;
+        selection.channel = 3;
+        for (int ch = 0; ch < 4; ++ch) {
+          pick -= weights[ch];
+          if (pick < 0.) { selection.channel = ch; break; }
+        }
+        const bool antinu = NuPDG < 0;
+        if (vXSec && vXSec->NuWroNative()) {
+          // Sample the finite trials directly for events, including in the
+          // very narrow low-transfer tail. Reject only this MEC proposal.
+          accept=utils::valencia2020::NuWroPassesTrials(interaction->InitState().Tgt(),
+            antinu,selection.channel,Q0,Q3,49,rnd->RndHadro());
+          if (!accept) continue;
+          x_tot=vXSec->XSec(interaction,kPSTlctl);
+        }
+        const int proton = kPdgProton, neutron = kPdgNeutron;
+        if (selection.channel == 0) {
+          selection.initial = {neutron, proton};
+          selection.final = {proton, proton};
+        } else if (selection.channel < 3) {
+          selection.initial = {neutron, neutron};
+          selection.final = selection.channel == 1 ?
+            std::vector<int>{neutron, proton} : std::vector<int>{proton, neutron};
+        } else {
+          const Target& target = interaction->InitState().Tgt();
+          double charge_weights[4], total = 0.;
+          for (int z = 0; z <= 3; ++z) {
+            charge_weights[z] = nuwro_charge_and_energy ?
+              utils::valencia2020::NuWroThreeBodyChargeWeight(target.Z(),target.N(),z,antinu) :
+              utils::valencia2020::ThreeBodyChargeWeight(target.Z(),target.N(),z,antinu);
+            total += charge_weights[z];
+          }
+          if (!(total > 0.)) throw std::runtime_error("Valencia2020: no allowed 3p3h charge state");
+          double draw = rnd->RndKine().Rndm()*total;
+          int finalZ = 0;
+          for (; finalZ < 3; ++finalZ) {
+            draw -= charge_weights[finalZ];
+            if (draw < 0.) break;
+          }
+          const int initialZ = finalZ + (antinu ? 1 : -1);
+          selection.initial.assign(3, neutron);
+          selection.final.assign(3, neutron);
+          for (int i = 0; i < initialZ; ++i) selection.initial[i] = proton;
+          for (int i = 0; i < finalZ; ++i) selection.final[i] = proton;
+          // NuWro labels the fixed n,p,p decay slots with neutrons first.
+          if (nuwro && vXSec->NuWroNative()) std::reverse(selection.final.begin(), selection.final.end());
+        }
+        // Charge-conjugate the 2p2h labels, preserving forward/backward roles.
+        if (antinu && selection.channel < 3) {
+          for (int& pdgc : selection.initial) pdgc = pdg::SwitchProtonNeutron(pdgc);
+          for (int& pdgc : selection.final) pdgc = pdg::SwitchProtonNeutron(pdgc);
+        }
+        // NuWro's first incoming member remains a neutron for nn production.
+        // Its species sets the common kinetic Fermi threshold.
+        if (nuwro && antinu && selection.channel == 0)
+          selection.initial = {neutron,proton};
+        const int initialZ = std::count(selection.initial.begin(), selection.initial.end(), proton);
+        const int cluster = (selection.initial.size() == 2 ? kPdgClusterNN : kPdgClusterNNN) + initialZ;
+        event->AddParticle(cluster, kIStNucleonTarget, event->TargetNucleusPosition(),
+          -1, -1, -1, tempp4, v4);
+        interaction->InitStatePtr()->TgtPtr()->SetHitNucPdg(cluster);
+        const int finalZ = std::count(selection.final.begin(), selection.final.end(), proton);
+        interaction->ExclTagPtr()->SetNNucleons(finalZ, selection.final.size()-finalZ);
+        event->SetDiffXSec(x_tot, kPSTlctl);
+      }
+    }
+  }
+
+  double PlepZ = Plep * Costh;
+  double PlepXY = Plep * TMath::Sqrt(std::max(0., 1. - Costh * Costh));
+  double phi = 2. * kPi * rnd->RndLep().Rndm();
+  double PlepX = PlepXY * TMath::Cos(phi);
+  double PlepY = PlepXY * TMath::Sin(phi);
+
+  TVector3 unit_nudir = event->Probe()->P4()->Vect().Unit();
+  TVector3 p3l(PlepX, PlepY, PlepZ);
+  p3l.RotateUz(unit_nudir);
+
+  Elep = TMath::Sqrt(LepMass * LepMass + p3l.Mag2());
+  TLorentzVector p4l(p3l, Elep);
+
+  int pdgc = interaction->FSPrimLepton()->PdgCode();
+  int momidx = event->ProbePosition();
+
+  Q0 = Enu - Elep;
+  Q2 = Q3 * Q3 - Q0 * Q0;
+  double gy = Q0 / Enu;
+  double gx = kinematics::Q2YtoX(Enu, 2 * kNucleonMass, Q2, gy);
+  double gW = kinematics::XYtoW(Enu, 2 * kNucleonMass, gx, gy);
+
+  interaction->KinePtr()->SetQ2(Q2, true);
+  interaction->KinePtr()->Sety(gy, true);
+  interaction->KinePtr()->Setx(gx, true);
+  interaction->KinePtr()->SetW(gW, true);
+  interaction->KinePtr()->SetFSLeptonP4(p4l);
+
+  event->AddParticle(pdgc, kIStStableFinalState, momidx, -1, -1, -1, p4l, v4);
+  // CC V-A helicity of the primary lepton, as in the NSV and Empirical branches.
+  utils::SetPrimaryLeptonPolarization(event);
+  return selection;
+}
+//___________________________________________________________________________
+void MECGenerator::GenerateValencia2020Hadrons(
+  GHepRecord* event, const Valencia2020Selection& selection) const
+{
+  using namespace utils::valencia2020;
+  Interaction* interaction = event->Summary();
+  GHepParticle* target_particle = event->TargetNucleus();
+  Target target(target_particle->Pdg());
+  const auto vXSec = dynamic_cast<const Valencia2020MECPXSec*>(fXSecModel);
+  const bool nuwro = vXSec && vXSec->NuWroCompatible();
+  const NuWroDensity* density = nuwro ? &NuWroDensityFor(target.Z(),target.N()) : nullptr;
+  const bool nuwro_energy = nuwro || fValenciaNuWroChargeAndEnergy;
+  if (!nuwro && fNuclModel->ModelType(target) != kNucmLocalFermiGas)
+    throw std::runtime_error("Valencia2020 paper hadronizer requires LocalFGM");
+
+  TLorentzVector vertex = *event->Probe()->X4();
+  double radius = vertex.Vect().Mag(); // GENIE intranuclear coordinates: fm
+  const TLorentzVector q = *event->Probe()->P4() - *event->FinalStatePrimaryLepton()->P4();
+  const TLorentzVector target_p4 = *target_particle->P4();
+  const int count = selection.final.size();
+  const bool native_three = nuwro && vXSec->NuWroNative() && count == 3;
+  const int initialZ = std::count(selection.initial.begin(), selection.initial.end(), kPdgProton);
+  const int finalZ = std::count(selection.final.begin(), selection.final.end(), kPdgProton);
+  const int remnant_pdg = pdg::IonPdgCode(target.A()-count, target.Z()-initialZ);
+  if (!PDGLibrary::Instance()->Find(remnant_pdg, false))
+    throw std::runtime_error("Valencia2020: residual nucleus missing from PDG catalogue");
+
+  double masses[3] = {}, kf[3] = {}, ef[3] = {};
+  double threshold = 0.;
+  for (int i = 0; i < count; ++i) {
+    const int decay_species = native_three ? (i == 0 ? kPdgNeutron : kPdgProton) : selection.final[i];
+    masses[i] = PDGLibrary::Instance()->Find(decay_species)->Mass();
+    threshold += masses[i];
+  }
+
+  RandomGen* random = RandomGen::Instance();
+  TRandom& rng = random->RndHadro();
+  // Native 3p3h inherits PB from an independent 2p2h lepton proposal. A
+  // positive two-body response clears that flag after a successful hadronic
+  // trial. Reproduce its marginal distribution explicitly, without global
+  // mutable state or changing this event's accepted lepton/channel.
+  bool nuwro_three_pauli = false;
+  if (nuwro && count == 3) {
+    nuwro_three_pauli = true;
+    Interaction auxiliary(*interaction);
+    const double E=interaction->InitState().ProbeE(kRfLab);
+    const double ml=interaction->FSPrimLepton()->Mass();
+    const double width=E-ml-vXSec->EnergyShift(interaction);
+    if (width > 0.) {
+      const double T=width*rng.Rndm(), p=std::sqrt(T*(T+2.*ml));
+      const double cmin=p>0. ? std::max(-1.,(E*E+p*p-1.44)/(2.*E*p)) : 2.;
+      if (cmin < 1.) {
+        auxiliary.KinePtr()->SetKV(kKVTl,T);
+        auxiliary.KinePtr()->SetKV(kKVctl,cmin+(1.-cmin)*rng.Rndm());
+        double pp,np,pn,three,total;
+        // Full tables: a channel-isolation overlay must not force the flag on.
+        vXSec->GetUnmaskedRawChannelCrossSections(&auxiliary,pp,np,pn,three,total);
+        nuwro_three_pauli = pp+np+pn <= 0.;
+        if (vXSec->NuWroNative() && !nuwro_three_pauli) {
+          const auto weights=NuWroChannelWeights({{pp,np,pn,0.}});
+          double pick=rng.Rndm()*(pp+np+pn);
+          int ch=0;
+          for (; ch<2; ++ch) { pick-=weights[ch]; if (pick<0.) break; }
+          const double c=auxiliary.Kine().GetKV(kKVctl);
+          const double q3=std::sqrt(std::max(0.,E*E+p*p-2.*E*p*c));
+          // A successful 50th proposal still clears the native Pauli flag.
+          nuwro_three_pauli=!NuWroPassesTrials(target,auxiliary.InitState().ProbePdg()<0,
+                                              ch,E-ml-T,q3,50,rng);
+        }
+      }
+    }
+    ++fValenciaNuWro3p3h;
+    if (nuwro_three_pauli) ++fValenciaNuWro3p3hPauli;
+  }
+  TLorentzVector initial_p4, system_p4, remnant_p4;
+  std::vector<TLorentzVector> daughters(count);
+  bool accepted = false;
+  // Keep the accepted lepton and channel fixed throughout hadronic retries.
+  // The vertex and initial momenta form one joint proposal, as in NuWro.
+  // A surface vertex can have no kinematically allowed initial configuration;
+  // holding it fixed would exhaust retries even for a valid inclusive point.
+  // The compatible Ar40 antineutrino tail can accept only about 2e-5 of
+  // proposals. Allow more trials without discarding/reselecting the accepted
+  // lepton/channel (which would bias its distribution).
+  // Same budget in both prescriptions (Default was 1e5, which could exhaust
+  // on low-acceptance Ar40 antineutrino points).
+  const int max_hadronic_trials = 1000000;
+  // Valencia2020-RemovalEnergy: the lepton point and channel come from the
+  // Valencia response, which has support from q0 just above the target
+  // Q-value, while paying the removal energies needs roughly q0 > sum(E_rm)
+  // (~50-90 MeV). Below that no hadronic configuration exists. Rather than
+  // burn the whole budget and drop the event (biasing the MEC rate and the
+  // low-q0 edge), try a limited number of trials with the charge, then keep
+  // the event with the uncharged Sect. III.2 construction and count it.
+  const int removal_trials = 20000;
+  bool charge_removal = !nuwro_energy && fValenciaRemovalEnergy;
+  for (int attempt = 0; attempt < max_hadronic_trials && !accepted; ++attempt) {
+    if (charge_removal && attempt == removal_trials) {
+      charge_removal = false;
+      ++fValenciaRemovalFallbacks;
+      LOG("MEC", pWARN) << "Valencia2020: energy transfer q0=" << q.E()
+        << " GeV cannot pay the nuclear removal energy for channel " << selection.channel
+        << "; generating this event without the charge (fallback "
+        << fValenciaRemovalFallbacks << ").";
+    }
+    if (nuwro) {
+      vertex.SetVect(density->SampleVertex(rng));
+      radius = vertex.Vect().Mag();
+    } else if (attempt > 0) {
+      vertex.SetVect(fValenciaVertexGenerator->GenerateVertex(interaction, target.A()));
+      radius = vertex.Vect().Mag();
+    }
+    double fermi_threshold = 0.;
+    for (int i = 0; i < count; ++i) {
+      kf[i] = nuwro ? density->FermiMomentum(selection.final[i],radius) :
+        fNuclModel->LocalFermiMomentum(target, selection.final[i], radius);
+      ef[i] = std::sqrt(masses[i]*masses[i] + kf[i]*kf[i]);
+      fermi_threshold += ef[i];
+    }
+    double common_kf=0., common_kinetic_fermi=0.;
+    if (nuwro || (nuwro_energy && count == 2)) {
+      // NuWro's first incoming nucleon is a neutron for both np and nn pairs.
+      const int species=count==2 ? (initialZ == 2 ? kPdgProton : kPdgNeutron) :
+        (rng.Rndm() < double(target.Z())/target.A() ? kPdgProton:kPdgNeutron);
+      common_kf = nuwro ? density->FermiMomentum(species,radius) :
+        fNuclModel->LocalFermiMomentum(target,species,radius);
+      const double average_mass=.5*(PDGLibrary::Instance()->Find(kPdgProton)->Mass()
+                                  +PDGLibrary::Instance()->Find(kPdgNeutron)->Mass());
+      common_kinetic_fermi=std::sqrt(average_mass*average_mass+common_kf*common_kf)-average_mass;
+      // Only the backward daughter has the native two-body kinetic cut.
+      // Three-body blocking is applied in the CM, below.
+      if (nuwro) fermi_threshold=threshold;
+    }
+    initial_p4.SetPxPyPzE(0.,0.,0.,0.);
+    std::vector<TVector3> momenta(count);
+    double removal_energy = 0.;
+    for (int i=0; i<count; ++i) {
+      const int pdgc=selection.initial[i];
+      target.SetHitNucPdg(pdgc);
+      if (nuwro) momenta[i]=NuWroFermiSphere(rng,count==3 ? common_kf : density->FermiMomentum(pdgc,radius));
+      else {
+        fNuclModel->GenerateNucleon(target, radius);
+        momenta[i]=fNuclModel->Momentum3();
+        removal_energy += fNuclModel->RemovalEnergy();
+      }
+    }
+    if (nuwro && count==2) {
+      if (momenta[0].Mag() > .246 && momenta[1].Mag() > .246) continue;
+      if (momenta[0].Mag2() < momenta[1].Mag2()) std::swap(momenta[0],momenta[1]);
+    }
+    double initial_kinetic=0.;
+    for (int i=0; i<count; ++i) {
+      // Native 3p3h builds the incoming energy with MN (the proton mass)
+      // for all three momenta before it samples n,p,p decay phase space.
+      const int pdgc = native_three ? kPdgProton : selection.initial[i];
+      const TVector3& momentum=momenta[i];
+      const double mass = PDGLibrary::Instance()->Find(pdgc)->Mass();
+      const double energy=std::sqrt(mass*mass+momentum.Mag2());
+      initial_kinetic+=energy-mass;
+      initial_p4 += TLorentzVector(momentum,energy);
+    }
+    // Native excess-energy cap (kaskada_w=7 MeV). Assign removed energy to
+    // the remnant through the effective initial cluster, preserving closure.
+    if (nuwro_energy && count==2)
+      initial_p4.SetE(initial_p4.E()-std::max(0.,initial_kinetic-2.*common_kinetic_fermi-.007));
+    // Optional GENIE-native bookkeeping (Default only): the effective initial
+    // cluster pays the nuclear-model removal energies, so the hadronic system
+    // has that much less energy and the residual nucleus that much more.
+    // Four-momentum closure is unchanged.
+    if (charge_removal)
+      initial_p4.SetE(initial_p4.E()-removal_energy);
+    // Sect. III.2: independent on-shell initial nucleons, without the legacy
+    // fixed-mass pair or a second removal-energy subtraction.
+    system_p4 = initial_p4 + q;
+    remnant_p4 = target_p4 - initial_p4;
+    if (system_p4.E() <= fermi_threshold || system_p4.M2() <= threshold*threshold ||
+        remnant_p4.E() <= 0. || remnant_p4.M2() <= 0.) continue;
+    const double W = system_p4.M();
+    const TVector3 boost = system_p4.BoostVector();
+
+    if (count == 2) {
+      const double e1 = (W*W + masses[0]*masses[0] - masses[1]*masses[1])/(2.*W);
+      const double e2 = W-e1;
+      const double pstar = std::sqrt(std::max(0., e1*e1-masses[0]*masses[0]));
+      double lower, upper;
+      if (nuwro) {
+        lower=0.; upper=1.;
+        const double gamma=1./std::sqrt(1.-boost.Mag2());
+        const double denom=gamma*boost.Mag()*pstar;
+        if (gamma*e2 <= masses[1]+common_kinetic_fermi) continue;
+        if (denom > 1.e-14) upper=std::min(1.,(gamma*e2-masses[1]-common_kinetic_fermi)/denom);
+      } else if (!PauliAngularRange(boost.Mag(), pstar, e1, e2, ef[0], ef[1], lower, upper)) continue;
+      const int angular_channel=nuwro ? NuWroAngularChannel(selection.channel,interaction->InitState().ProbePdg()<0) : selection.channel;
+      const double c = SampleForwardCosine(rng, fValenciaP[angular_channel],
+        fValenciaL[angular_channel], lower, upper);
+      const double phi = 2.*kPi*rng.Rndm();
+      const double sine = std::sqrt(std::max(0., 1.-c*c));
+      TVector3 direction(sine*std::cos(phi), sine*std::sin(phi), c);
+      // In the zero-boost limit all lab energies are angle independent.
+      TVector3 axis = boost.Mag2() > 1.e-28 ? boost.Unit() : q.Vect().Unit();
+      if (axis.Mag2() == 0.) axis.SetXYZ(0.,0.,1.);
+      direction.RotateUz(axis);
+      daughters[0] = TLorentzVector(pstar*direction, e1);
+      daughters[1] = TLorentzVector(-pstar*direction, e2);
+      daughters[0].Boost(boost);
+      daughters[1].Boost(boost);
+      accepted = nuwro ? daughters[1].E() > masses[1]+common_kinetic_fermi :
+        daughters[0].E() > ef[0] && daughters[1].E() > ef[1];
+    } else {
+      if (!fPhaseSpaceGenerator.SetDecay(system_p4, count, masses)) continue;
+      // ROOT's default (non-Fermi) Raubold-Lynch weight is normalised by a
+      // rigorous product-of-maxima bound: Generate() returns a weight <= 1.
+      // Unweight first, then condition on all three lab Pauli thresholds.
+      int pauli_trials=0;
+      for (int decay = 0; decay < 10000 && !accepted; ++decay) {
+        const double weight = fPhaseSpaceGenerator.Generate();
+        if (!(weight >= 0.) || weight > 1.+1.e-12)
+          throw std::runtime_error("Valencia2020: invalid three-body phase-space weight");
+        if (rng.Rndm() >= weight) continue;
+        ++pauli_trials;
+        accepted = true;
+        for (int i = 0; i < count; ++i) {
+          daughters[i] = *fPhaseSpaceGenerator.GetDecay(i);
+          if (nuwro) {
+            // Match native CM trials, including retaining the last decay
+            // after mec_pb_trials=30. All daughters remain on shell here.
+            if (nuwro_three_pauli && pauli_trials < 30) {
+              TLorentzVector cm=daughters[i]; cm.Boost(-boost);
+              if (cm.P() < common_kf) accepted=false;
+            }
+          } else if (daughters[i].E() <= ef[i]) accepted = false;
+        }
+      }
+      if (accepted && native_three) {
+        // NuWro preserves each lab three-momentum when it sets the final PDG
+        // code. Give the corresponding change in energy to the GENIE remnant.
+        system_p4.SetPxPyPzE(0.,0.,0.,0.);
+        for (int i=0; i<count; ++i) {
+          const double mass = PDGLibrary::Instance()->Find(selection.final[i])->Mass();
+          daughters[i].SetVectM(daughters[i].Vect(), mass);
+          system_p4 += daughters[i];
+        }
+        initial_p4 = system_p4 - q;
+        remnant_p4 = target_p4 - initial_p4;
+        accepted = remnant_p4.E() > 0. && remnant_p4.M2() > 0.;
+      }
+    }
+  }
+  if (!accepted) {
+    std::ostringstream reason;
+    reason << "exhausted " << max_hadronic_trials << " hadronic trials at fixed lepton/channel:"
+      << " channel=" << selection.channel << " radius=" << radius
+      << " q0=" << q.E() << " q3=" << q.P()
+      << " kf0=" << kf[0] << " kf1=" << kf[1] << " kf2=" << kf[2]
+      << " last_initial=" << initial_p4.E() << "," << initial_p4.P()
+      << " last_system=" << system_p4.E() << "," << system_p4.P();
+    ++fValenciaSkippedHadronic;
+    SkipValencia2020Event(event, kHadroSysGenErr, reason.str());
+  }
+  ++fValenciaGenerated;
+  if (charge_removal) ++fValenciaRemovalCharged;
+  fValenciaConsecutiveSkips = 0;
+
+  event->HitNucleon()->SetMomentum(initial_p4);
+  event->Probe()->SetPosition(vertex);
+  event->FinalStatePrimaryLepton()->SetPosition(vertex);
+  event->HitNucleon()->SetPosition(vertex);
+  interaction->InitStatePtr()->TgtPtr()->SetHitNucP4(initial_p4);
+  event->AddParticle(remnant_pdg, kIStStableFinalState, event->TargetNucleusPosition(),
+    -1, -1, -1, remnant_p4, vertex);
+  const int recoil_pdg = (count == 2 ? kPdgClusterNN : kPdgClusterNNN) + finalZ;
+  event->AddParticle(recoil_pdg, kIStDecayedState, event->HitNucleonPosition(),
+    -1, -1, -1, system_p4, vertex);
+  const int recoil_position = event->ParticlePosition(recoil_pdg, kIStDecayedState);
+  for (int i = 0; i < count; ++i)
+    event->AddParticle(selection.final[i], kIStHadronInTheNucleus, recoil_position,
+      -1, -1, -1, daughters[i], vertex);
+  interaction->KinePtr()->SetHadSystP4(system_p4);
+}
+//___________________________________________________________________________
+double MECGenerator::Valencia2020DenseEnvelope(const Interaction & in,
+  double TMin, double TMax, double CosthMin, double q3max) const
+{
+  // Brute-force maximum of the same function and box that
+  // SelectValencia2020LeptonKinematics samples, followed by a local zoom
+  // around the best grid point. Returns 2x the maximum found (same safety
+  // factor as the layered scan), or 0 if the density vanishes everywhere.
+  const auto vXSec = dynamic_cast<const Valencia2020MECPXSec*>(fXSecModel);
+  const bool nuwro = vXSec && vXSec->NuWroCompatible();
+  Interaction probe(in);
+  const double Enu = in.InitState().ProbeE(kRfLab);
+  const double LepMass = in.FSPrimLepton()->Mass();
+  const auto density = [&](double T, double c) {
+    if (T < TMin || T > TMax || c < CosthMin || c > 1.) return 0.;
+    const double P = std::sqrt(T*(T+2.*LepMass));
+    const double Q3 = std::sqrt(std::max(0., P*P + Enu*Enu - 2.*P*Enu*c));
+    const double Q0 = Enu - (T + LepMass);
+    if (!(Q3 < q3max && (nuwro || Q3*Q3-Q0*Q0 >= genie::controls::kMinQ2Limit))) return 0.;
+    probe.KinePtr()->SetKV(kKVTl, T);
+    probe.KinePtr()->SetKV(kKVctl, c);
+    if (vXSec) {
+      const auto w=vXSec->ProposalWeights(&probe);
+      return std::accumulate(w.begin(),w.end(),0.);
+    }
+    return fXSecModel->XSec(&probe, kPSTlctl);
+  };
+  const int nT = 240, nc = 240;
+  const double dT = (TMax-TMin)/nT, dc = (1.-CosthMin)/nc;
+  double best = 0., bestT = TMin, bestc = 1.;
+  const auto visit = [&](double T, double c) {
+    const double value = density(T, c);
+    if (std::isfinite(value) && value > best) { best = value; bestT = T; bestc = c; }
+  };
+  for (int i = 0; i <= nT; ++i)
+    for (int j = 0; j <= nc; ++j) visit(TMin + i*dT, CosthMin + j*dc);
+  // Forward peak and threshold edge are narrow: add dedicated lines.
+  for (double eps : {1.e-3, 1.e-4, 1.e-5})
+    for (int i = 0; i <= nT; ++i) visit(TMin + i*dT, 1.-eps);
+  for (int k = 1; k <= 200; ++k)
+    for (int j = 0; j <= nc; ++j) visit(TMax - k*1.e-4, CosthMin + j*dc);
+  // Local zoom around the best point.
+  for (int i = -40; i <= 40; ++i)
+    for (int j = -40; j <= 40; ++j) visit(bestT + i*dT/40., bestc + j*dc/40.);
+  return 2.*best;
+}
+//___________________________________________________________________________
+void MECGenerator::SkipValencia2020Event(GHepRecord * event, int flag,
+  const std::string & reason) const
+{
+  ++fValenciaSkipped;
+  ++fValenciaConsecutiveSkips;
+  event->EventFlags()->SetBitNumber(flag, true);
+  LOG("MEC", pWARN) << "Valencia2020: skipping event (" << reason
+    << "). Skipped " << fValenciaSkipped << ", generated " << fValenciaGenerated
+    << " so far. Skipped events are regenerated from scratch, so a large"
+       " skip fraction biases the MEC rate.";
+  // Not subject to message thresholds, so "whisper" runs still see skips.
+  if (fValenciaSkipped <= 20 || fValenciaSkipped % 1000 == 0)
+    std::cerr << "[Valencia2020] skipped event #" << fValenciaSkipped << ": " << reason << std::endl;
+  if (fValenciaConsecutiveSkips >= 100000) {
+    // Last-resort backstop. gevgen at a fixed initial state stops gracefully
+    // (and saves) long before this; GMCJDriver-based runs (flux or target
+    // mix, gevgen_fnal, ...) keep throwing neutrinos and cannot stop
+    // otherwise. Reaching this means MEC is impossible everywhere sampled.
+    LOG("MEC", pFATAL) << "Valencia2020: " << fValenciaConsecutiveSkips
+      << " consecutive events skipped without a success; stopping the job."
+      " The output file of this run is not saved. Last reason: " << reason;
+    std::cerr << "[Valencia2020] stopping after " << fValenciaConsecutiveSkips
+      << " consecutive skipped events (no MEC event can be generated). Last reason: "
+      << reason << std::endl;
+    this->PrintValencia2020Summary();
+    std::cerr << std::flush;
+    // exit() would run GENIE's global algorithm-pool teardown while this
+    // algorithm is on the stack (aborts); leave immediately with status 1.
+    std::_Exit(1);
+  }
+  if (fValenciaConsecutiveSkips == 1000) {
+    // Every attempt is failing (e.g. a fixed energy with no realizable
+    // phase space). Do not exit() here: that would skip the application's
+    // output Save(). gevgen at a fixed initial state stops gracefully after
+    // 20 failed events (~2000 skips) and saves; the hard stop is at 1e5.
+    LOG("MEC", pFATAL) << "Valencia2020: 1000 consecutive events skipped without a"
+      " success. Last reason: " << reason;
+    std::cerr << "[Valencia2020] 1000 consecutive events skipped without a success;"
+      " MEC cannot be generated at these kinematics. Last reason: " << reason << std::endl;
+  }
+  genie::exceptions::EVGThreadException exception;
+  exception.SetReason("Valencia2020: " + reason);
+  exception.SwitchOnFastForward();
+  throw exception;
+}
+//___________________________________________________________________________
 void MECGenerator::Configure(const Registry & config)
 {
     Algorithm::Configure(config);
@@ -1598,8 +2259,29 @@ void MECGenerator::Configure(string config)
     this->LoadConfig();
 }
 //___________________________________________________________________________
+void MECGenerator::LoadValencia2020Config() const
+{
+    const char* channels[] = {"pp", "np", "pn"};
+    const double defaultP[] = {0.77, 0.70, 0.80};
+    const int defaultL[] = {4, 3, 4};
+    for (int i = 0; i < 3; ++i) {
+      GetParamDef(std::string("Valencia2020-")+channels[i]+"-P", fValenciaP[i], defaultP[i]);
+      GetParamDef(std::string("Valencia2020-")+channels[i]+"-l", fValenciaL[i], defaultL[i]);
+      if (!std::isfinite(fValenciaP[i]) || std::abs(fValenciaP[i]) > 1. ||
+          fValenciaL[i] < 1 || fValenciaL[i] > 10)
+        throw std::invalid_argument("Valencia2020: require P in [-1,1], l in [1,10]");
+    }
+    GetParamDef("Valencia2020-RemovalEnergy", fValenciaRemovalEnergy, false);
+    GetParamDef("Valencia2020-NuWroChargeAndEnergy", fValenciaNuWroChargeAndEnergy, false);
+    fValenciaVertexGenerator = dynamic_cast<const VertexGenerator *>(
+      this->SubAlg("Valencia2020-VertexGenerator"));
+    assert(fValenciaVertexGenerator);
+}
+//___________________________________________________________________________
 void MECGenerator::LoadConfig(void)
 {
+    fValenciaMaxima.clear();
+    fValenciaVertexGenerator = nullptr;
     fNuclModel = 0;
     RgKey nuclkey = "NuclearModel";
     fNuclModel = dynamic_cast<const NuclearModelI *> (this->SubAlg(nuclkey));

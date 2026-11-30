@@ -335,6 +335,14 @@ double genie::utils::mec::GetMaxXSecTlctl( const XSecAlgorithmI& xsec_model,
   const Interaction& inter, const double tolerance, const double safety_factor,
   const int max_n_layers )
 {
+  return GetMaxXSecTlctl([&](const Interaction* i){return xsec_model.XSec(i,kPSTlctl);},
+                         inter,tolerance,safety_factor,max_n_layers);
+}
+
+double genie::utils::mec::GetMaxXSecTlctl( const std::function<double(const Interaction*)>& density,
+  const Interaction& inter, const double tolerance, const double safety_factor,
+  const int max_n_layers )
+{
   // Clone the input interaction so that we can modify the Tl and ctl values
   // without messing anything up
   Interaction* interaction = new Interaction( inter );
@@ -409,7 +417,7 @@ double genie::utils::mec::GetMaxXSecTlctl( const XSecAlgorithmI& xsec_model,
         // compute the differential cross section
         interaction->KinePtr()->SetKV( kKVTl, T );
         interaction->KinePtr()->SetKV( kKVctl, Costh );
-        double xsec = xsec_model.XSec( interaction, kPSTlctl );
+        double xsec = density(interaction);
 
         // If the current differential cross section exceeds the previous
         // maximum value, update the stored value and information about where it

@@ -47,6 +47,9 @@ public:
  ~XclsTag();
 
   // Getting exclusive intermediate and/or final state information
+  // Stream the production-model marker with the exclusive tag for transport and replay.
+  bool IsValencia2020() const { return TestBit(kValencia2020); }
+  void SetValencia2020(bool value = true) { SetBit(kValencia2020, value); }
   bool IsCharmEvent       (void) const { return fIsCharmEvent;     }
   bool IsInclusiveCharm   (void) const;
   int  CharmHadronPdg     (void) const { return fCharmedHadronPdg; }
@@ -103,6 +106,8 @@ public:
   friend ostream & operator << (ostream& stream, const XclsTag & xcls); ///< print
 
 private:
+
+  enum { kValencia2020 = BIT(14) };  // XclsTag-specific TObject bit
 
   // Private data members
   bool        fIsStrangeEvent ;       ///< true if we have strange production

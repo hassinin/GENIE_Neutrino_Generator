@@ -149,6 +149,7 @@ void XclsTag::SetFinalLepton(int finallepton_pdgc)
 //___________________________________________________________________________
 void XclsTag::Reset(void)
 {
+  SetValencia2020(false);
   fIsStrangeEvent   = false ;
   fIsCharmEvent     = false ;
   fStrangeHadronPdg = 0 ;
@@ -172,6 +173,7 @@ void XclsTag::Reset(void)
 //___________________________________________________________________________
 void XclsTag::Copy(const XclsTag & xcls)
 {
+  SetValencia2020(xcls.IsValencia2020());
   fIsCharmEvent     = xcls.fIsCharmEvent;
   fCharmedHadronPdg = xcls.fCharmedHadronPdg;
   fIsStrangeEvent   = xcls.fIsStrangeEvent;

@@ -23,6 +23,34 @@ MaxXSec-MinScanPointsCosth int      No         Number of scan points for Costh r
     <param type="string" name="CommonParam"> MultiNucleons </param>
     
     <param type="alg" name="NuclearModel"> genie::NuclearModelMap/Default </param>
+    <param type="alg" name="Valencia2020-VertexGenerator"> genie::VertexGenerator/Default </param>
+
+    <!-- arXiv:2411.11523 global angular fits; only used by Valencia2020. -->
+    <param type="double" name="Valencia2020-pp-P"> 0.77 </param>
+    <param type="int" name="Valencia2020-pp-l"> 4 </param>
+    <param type="double" name="Valencia2020-np-P"> 0.70 </param>
+    <param type="int" name="Valencia2020-np-l"> 3 </param>
+    <param type="double" name="Valencia2020-pn-P"> 0.80 </param>
+    <param type="int" name="Valencia2020-pn-l"> 4 </param>
+
+    <!-- Use NuWro's shifted 3p3h charge weights and 2p2h excess-energy cap.
+         G20_10v enables this option in its tune override. The full
+         NuWroCompatible prescription always uses both rules. -->
+    <param type="bool" name="Valencia2020-NuWroChargeAndEnergy"> false </param>
+
+    <!-- Valencia2020, Default pre-FSI prescription only. false: use the
+         primary energy from the selected prescription. true: GENIE-native
+         bookkeeping for use with FSI, as in the NSV branch: each initial
+         nucleon's NuclearModel removal energy is subtracted from the
+         hadronic system and credited to the residual nucleus. Changes
+         hadrons only: cross sections, splines, the MEC rate, channel
+         choice and lepton kinematics are unaffected. Events whose energy
+         transfer is too small to pay the removal energy (no hadronic
+         configuration in 20000 trials) are kept with the uncharged
+         construction and counted as "removal_energy_fallbacks" in the
+         end-of-job [Valencia2020 summary].
+         Ignored when NuWro primary energy accounting is selected. -->
+    <param type="bool" name="Valencia2020-RemovalEnergy"> false </param>
 
     <!-- <param type="double" name="SuSA-MaxXSec-DiffTolerance"> 0.0 </param> -->
     
@@ -35,4 +63,3 @@ MaxXSec-MinScanPointsCosth int      No         Number of scan points for Costh r
   </param_set>
   
 </alg_conf>
-
