@@ -88,7 +88,12 @@ typedef enum HadronTensorType {
   kHT_QE_SuSABlend_anu,
 
   kHT_QE_EM_proton,
-  kHT_QE_EM_neutron
+  kHT_QE_EM_neutron,
+
+  kHT_MEC_Valencia2020_pp,
+  kHT_MEC_Valencia2020_np,
+  kHT_MEC_Valencia2020_pn,
+  kHT_MEC_Valencia2020_3p3h
 }
 HadronTensorType_t;
 

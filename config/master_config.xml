@@ -291,6 +291,7 @@
    <config alg="genie::SuSAv2QELHadronTensorModel">     SuSAv2QELHadronTensorModel.xml   </config>
    <config alg="genie::MartiniMECHadronTensorModel">    MartiniMECHadronTensorModel.xml  </config>
    <config alg="genie::SuSAv2MECHadronTensorModel">     SuSAv2MECHadronTensorModel.xml   </config>
+   <config alg="genie::Valencia2020HadronTensorModel">  Valencia2020HadronTensorModel.xml </config>
    
 
  <!-- ****** EvtLib / EventLibraryInterface ****** -->
