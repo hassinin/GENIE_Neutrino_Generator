@@ -2,6 +2,7 @@
 #ifdef __GENIE_INCL_ENABLED__
 
 //---------------------
+#include <cmath>
 #include <iostream>
 #include <iomanip>
 #include <string>
@@ -59,6 +60,7 @@ namespace bt = boost::timer;
 // INCL++
 //#include "ConfigParser.hh"
 
+#include "Physics/HadronTransport/ExternalMECTransport.h"
 #include "Framework/GHEP/GHepRecord.h"
 #include "Framework/GHEP/GHepParticle.h"
 #include "Framework/Utils/StringUtils.h"
@@ -72,6 +74,24 @@ using namespace genie::utils;
 using namespace G4INCL;
 using std::ostringstream;
 using namespace std;
+
+namespace {
+void FinishINCLRemnants(G4INCL::IDeExcitation* decay, G4INCL::EventInfo& result)
+{
+  if (decay) {
+    decay->deExcite(&result);
+    return;
+  }
+  // INCL stores surviving nuclei separately from emitted particles. With
+  // de-excitation disabled the recoil still belongs in the final state.
+  for (int i=0; i<result.nRemnants; ++i) {
+    const double mass = ParticleTable::getRealMass(result.ARem[i], result.ZRem[i]) + result.EStarRem[i];
+    const TVector3 p(result.pxRem[i], result.pyRem[i], result.pzRem[i]);
+    result.EKinRem[i] = p.Mag2() / (std::hypot(mass, p.Mag()) + mass);
+    result.remnantToParticle(i);
+  }
+}
+}
 
 HINCLCascadeIntranuke::HINCLCascadeIntranuke() :
 EventRecordVisitorI("genie::HINCLCascadeIntranuke"),
@@ -486,7 +506,8 @@ void HINCLCascadeIntranuke::ProcessEventRecord(GHepRecord * evrec) const {
    fGMode == kGMdPhotonNucleus    ) {
     HINCLCascadeIntranuke::doCascade(evrec);
 } else if ( fGMode == kGMdLeptonNucleus ) {
-  HINCLCascadeIntranuke::TransportHadrons(evrec);
+    utils::TransportExternalMEC(evrec, "HINCLCascadeIntranuke",
+      [this](GHepRecord* record) { TransportHadrons(record); });
 }
 
 LOG("HINCLCascadeIntranuke", pINFO) << "Done with this event";
@@ -566,6 +587,32 @@ TLorentzVector p4tgf(p_4->Px(),p_4->Py(),p_4->Pz(),0.0);
   // Loop over GHEP and run intranuclear rescattering on handled particles
 std::vector<G4INCL::EventInfo>ListeOfINCLresult;
 std::vector<int> Postion_evrec,num_of_AZexception;
+  const bool valencia2020 = evrec->Summary()->ExclTag().IsValencia2020();
+  auto releaseRejected = [&](int pos, bool markLegacyEscape) {
+    GHepParticle* primary = evrec->Particle(pos);
+    if (valencia2020) {
+      GHepParticle escaped(*primary);
+      escaped.SetFirstMother(pos);
+      escaped.SetStatus(kIStStableFinalState);
+      primary->SetRescatterCode(1);
+      evrec->AddParticle(escaped);
+    } else {
+      primary->SetFirstMother(pos);
+      primary->SetStatus(kIStStableFinalState);
+      evrec->AddParticle(*primary);
+      if (markLegacyEscape) evrec->Particle(pos)->SetRescatterCode(1);
+    }
+  };
+  auto removeRejectedResults = [&]() {
+    for (auto it = num_of_AZexception.rbegin(); it != num_of_AZexception.rend(); ++it) {
+      if (valencia2020) {
+        ListeOfINCLresult.erase(ListeOfINCLresult.begin() + *it);
+        Postion_evrec.erase(Postion_evrec.begin() + *it);
+      } else {
+        ListeOfINCLresult.pop_back();
+      }
+    }
+  };
   GHepParticle * fsl = evrec->FinalStatePrimaryLepton();  // primary Lepton
   double ExcitaionE(0), the_pxRemn(0), the_pyRemn(0), the_pzRemn(0);
   int Zl(0), Aresult(0), Zresult(0), Aexception(0), Zexception(0),Pos(0),
@@ -613,7 +660,7 @@ std::vector<int> Postion_evrec,num_of_AZexception;
       continue; // <-- skip to next GHEP entry
     }
 
-    TLorentzVector *v4= sp->GetX4();
+    const TLorentzVector *v4 = sp->X4();
 
     ThreeVector thePosition(0.,0.,0.);
     ThreeVector momentum (0.,0.,0.);
@@ -688,11 +735,8 @@ std::vector<int> Postion_evrec,num_of_AZexception;
       theZ_Remn-= (fRemnZ + pdgcpiontoZ(pinthenucleus->Pdg())- ListeOfINCLresult.at(it).ZRem[0]);
       Zl+=pdgcpiontoZ(pinthenucleus->Pdg());
       Aft+=pdgcpiontoA(pinthenucleus->Pdg());
-      
-      pinthenucleus->SetFirstMother(Pos);
-      pinthenucleus->SetStatus(kIStStableFinalState);
-      evrec->AddParticle(*pinthenucleus);
-      evrec->Particle(pinthenucleus->FirstMother())->SetRescatterCode(1);
+
+      releaseRejected(Pos, true);
       AZexception=true;
       num_of_AZexception.push_back(it);
     } else {
@@ -702,10 +746,7 @@ std::vector<int> Postion_evrec,num_of_AZexception;
       ExcitaionE+=ListeOfINCLresult.at(it).EStarRem[0];
     }
   }
-  if (AZexception) {
-    for (size_t it=0;it<num_of_AZexception.size();it++) {
-      ListeOfINCLresult.pop_back();
-    }}
+  if (AZexception) removeRejectedResults();
 
     if(ListeOfINCLresult.size() != 0) {
       int Number_of_Sec=ListeOfINCLresult.size();
@@ -719,7 +760,7 @@ std::vector<int> Postion_evrec,num_of_AZexception;
         if ( it < ListeOfINCLresult.size()-1 ) {
           for (int nP=0; nP < ListeOfINCLresult.at(it).nParticles; nP++ ) {
             GHepParticle *p_outD = INCLtoGenieParticle(ListeOfINCLresult.at(it),
-             nP,kIStStableFinalState,mom1,mom2);
+             nP,kIStStableFinalState,mom1,mom2,valencia2020);
             evrec->AddParticle(*p_outD);
             delete p_outD;
           } //Add result without the remnant nucleus
@@ -731,7 +772,8 @@ std::vector<int> Postion_evrec,num_of_AZexception;
           ListeOfINCLresult.at(it).pyRem[0]= the_pyRemn + (pyRemn*1000);
           ListeOfINCLresult.at(it).pzRem[0]= the_pzRemn + (1000*pzRemn);
           ListeOfINCLresult.at(it).EStarRem[0]=ExcitaionE;
-          theDeExcitation->deExcite(&ListeOfINCLresult.at(it));
+          if (valencia2020) FinishINCLRemnants(theDeExcitation, ListeOfINCLresult.at(it));
+          else theDeExcitation->deExcite(&ListeOfINCLresult.at(it));
           for (int nP=0;nP<ListeOfINCLresult.at(it).nParticles;nP++ ) {
             int rem_index=FindlargestFragment(ListeOfINCLresult.at(it));
             if(nP==rem_index||ListeOfINCLresult.at(it).A[nP]>1) {
@@ -744,7 +786,7 @@ std::vector<int> Postion_evrec,num_of_AZexception;
             if(Number_of_Sec>1) mom2=Postion_evrec.at(Number_of_Sec-1);
           }
           GHepParticle *p_outFinal = INCLtoGenieParticle(ListeOfINCLresult.at(it),
-           nP,kIStStableFinalState,mom1,mom2);
+           nP,kIStStableFinalState,mom1,mom2,valencia2020);
           evrec->AddParticle(*p_outFinal);
           delete p_outFinal;
           has_remnant=true;
@@ -752,6 +794,7 @@ std::vector<int> Postion_evrec,num_of_AZexception;
         }
       }
       ListeOfINCLresult.clear();
+      if (valencia2020) Postion_evrec.clear();
       num_of_AZexception.clear();
     }//  
   } else {
@@ -790,9 +833,7 @@ std::vector<int> Postion_evrec,num_of_AZexception;
         Zl+=pdgcpiontoZ(pinthenucleus->Pdg());
         Aft+=pdgcpiontoA(pinthenucleus->Pdg());
 
-        pinthenucleus->SetFirstMother(Pos);
-        pinthenucleus->SetStatus(kIStStableFinalState);
-        evrec->AddParticle(*pinthenucleus);
+        releaseRejected(Pos, false);
         AZexception=true;
         num_of_AZexception.push_back(it);
       } else {
@@ -802,17 +843,15 @@ std::vector<int> Postion_evrec,num_of_AZexception;
         ExcitaionE+=ListeOfINCLresult.at(it).EStarRem[0];
       }
     }
-    if (AZexception) {
-      for (size_t it=0;it<num_of_AZexception.size();it++) {
-        ListeOfINCLresult.pop_back();
-      }}
+    if (AZexception) removeRejectedResults();
       for (size_t it=0; it < ListeOfINCLresult.size(); it++) {
         if ( is_QE) {
         // QE - event
           ListeOfINCLresult.at(it).pxRem[0] += pxRemn*1000;
           ListeOfINCLresult.at(it).pyRem[0] += pyRemn*1000;
           ListeOfINCLresult.at(it).pzRem[0] += 1000*pzRemn;
-          if ( theDeExcitation != 0 ) theDeExcitation->deExcite(&ListeOfINCLresult.at(it));
+          if (valencia2020) FinishINCLRemnants(theDeExcitation, ListeOfINCLresult.at(it));
+          else if (theDeExcitation) theDeExcitation->deExcite(&ListeOfINCLresult.at(it));
           int  rem_index=FindlargestFragment(ListeOfINCLresult.at(it));
 
           for (int nP=0; nP < ListeOfINCLresult.at(it).nParticles; nP++ ) {
@@ -820,7 +859,7 @@ std::vector<int> Postion_evrec,num_of_AZexception;
             if(nP==rem_index) Pos=inucl;
             else if(nP!=rem_index) Pos=Postion_evrec.at(it);
             GHepParticle *p_out = INCLtoGenieParticle(ListeOfINCLresult.at(it),
-              nP,kIStStableFinalState,Pos,-1);
+              nP,kIStStableFinalState,Pos,-1,valencia2020);
             evrec->AddParticle(*p_out);
             delete p_out;
         }// Add to evrec the result
@@ -841,7 +880,7 @@ std::vector<int> Postion_evrec,num_of_AZexception;
             }
           }
           GHepParticle *p_outD =
-          INCLtoGenieParticle(ListeOfINCLresult.at(it),nP,kIStStableFinalState,mother1,mother2);
+          INCLtoGenieParticle(ListeOfINCLresult.at(it),nP,kIStStableFinalState,mother1,mother2,valencia2020);
           evrec->AddParticle(*p_outD);
           delete p_outD;
             } //Add result without the remnant nucleus
@@ -852,7 +891,8 @@ std::vector<int> Postion_evrec,num_of_AZexception;
             ListeOfINCLresult.at(it).pyRem[0]= the_pyRemn + (pyRemn*1000);
             ListeOfINCLresult.at(it).pzRem[0]= the_pzRemn + (1000*pzRemn);
             ListeOfINCLresult.at(it).EStarRem[0]=ExcitaionE;
-            if ( theDeExcitation != 0 ) theDeExcitation->deExcite(&ListeOfINCLresult.at(it));
+            if (valencia2020) FinishINCLRemnants(theDeExcitation, ListeOfINCLresult.at(it));
+            else if (theDeExcitation) theDeExcitation->deExcite(&ListeOfINCLresult.at(it));
             int rem_index=FindlargestFragment(ListeOfINCLresult.at(it));
             for (int nP=0; nP < ListeOfINCLresult.at(it).nParticles; nP++ ) {
               A_f+=ListeOfINCLresult.at(it).A[nP];
@@ -869,7 +909,7 @@ std::vector<int> Postion_evrec,num_of_AZexception;
                 }
               }
               GHepParticle *p_outR = INCLtoGenieParticle(ListeOfINCLresult.at(it),
-               nP,kIStStableFinalState,mother1,mother2);
+               nP,kIStStableFinalState,mother1,mother2,valencia2020);
               evrec->AddParticle(*p_outR);
               has_remnant=true;
               delete p_outR;

@@ -67,15 +67,18 @@ namespace G4INCL {
     }
 
     GHepParticle *INCLtoGenieParticle(G4INCL::EventInfo result,
-      int nP, GHepStatus_t ist, int mom1, int mom2) {
+      int nP, GHepStatus_t ist, int mom1, int mom2, bool valencia2020 = false) {
       int pdg_codeP(0);
       double E_pnP(0), EKinP = result.EKin[nP];
       TVector3 p3M(result.px[nP]/1000,result.py[nP]/1000,result.pz[nP]/1000);
       TLorentzVector x4null(0.,0.,0.,0.);
-      double  m_pnP = 0.5*((result.px[nP])*(result.px[nP]) +
-       (result.py[nP])*(result.py[nP]) +
-       (result.pz[nP])*(result.pz[nP]) -
-       EKinP*EKinP) / (EKinP);
+      double m_pnP;
+      if (valencia2020 && EKinP <= 0.) {
+        m_pnP = result.A[nP] > 0 ? ParticleTable::getRealMass(result.A[nP], result.Z[nP]) : 0.;
+      } else {
+        m_pnP = 0.5 * (result.px[nP]*result.px[nP] + result.py[nP]*result.py[nP] +
+                       result.pz[nP]*result.pz[nP] - EKinP*EKinP) / EKinP;
+      }
     if (m_pnP < 10 && result.A[nP] == 0 && result.Z[nP] == 0) { // photon
       pdg_codeP = 22;
       E_pnP = TMath::Sqrt((result.px[nP])*(result.px[nP]) +

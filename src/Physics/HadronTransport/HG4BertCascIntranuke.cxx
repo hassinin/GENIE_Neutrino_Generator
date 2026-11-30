@@ -12,6 +12,7 @@
 //____________________________________________________________________________
 
 #include <cstdlib>
+#include <iostream>
 #include <sstream>
 #include <exception>
 
@@ -21,6 +22,7 @@
 #include "Framework/Conventions/Controls.h"
 #include "Framework/GHEP/GHepFlags.h"
 #include "Framework/GHEP/GHepStatus.h"
+#include "Physics/HadronTransport/ExternalMECTransport.h"
 #include "Framework/GHEP/GHepRecord.h"
 #include "Framework/GHEP/GHepParticle.h"
 #include "Framework/Utils/PrintUtils.h"
@@ -258,7 +260,8 @@ void HG4BertCascIntranuke::ProcessEventRecord(GHepRecord* evrec) const
 
     // Collect hadrons from initial interaction and track them through the
     // nucleus using Bertini cascade
-    TransportHadrons(evrec);
+    utils::TransportExternalMEC(evrec, "HG4BertCascIntranuke",
+      [this](GHepRecord* record) { TransportHadrons(record); });
   } else if(fGMode == kGMdHadronNucleus || fGMode == kGMdPhotonNucleus){
       G4BertCascade(evrec);
   } else{
@@ -378,6 +381,7 @@ void HG4BertCascIntranuke::TransportHadrons(GHepRecord * evrec) const
 
   GHepParticle* tgtNucl = evrec->TargetNucleus();
   GHepParticle* remNucl = evrec->RemnantNucleus();
+  const bool valencia2020 = evrec->Summary() && evrec->Summary()->ExclTag().IsValencia2020();
   GHepParticle* struckNucleon = evrec->HitNucleon();
 
   int inucl = evrec->RemnantNucleusPosition();
@@ -492,7 +496,17 @@ void HG4BertCascIntranuke::TransportHadrons(GHepRecord * evrec) const
       GHepParticle * pinN = evrec->Particle(pos_in_evrec);
       incidentDef=PDGtoG4Particle(pinN->Pdg()); // if no baryon among the secondaries
     }
-    if (P == 2) incidentDef = PDGtoG4Particle(kPdgClusterPP);
+    // rescatter() preloads the individual kinetic tracks. Its separate
+    // projectile supplies only B, Q, strangeness and four-momentum for
+    // recoil accounting. For three tracks use a recognised nonstrange B=3
+    // definition; dp below sets the actual charge (including 0 or 3) and
+    // invariant mass. No triton or helium projectile is sent to collide().
+    const bool triplet = valencia2020 && struckNucleon && pdg::Is3NucleonCluster(struckNucleon->Pdg())
+                         && P + N == 3;
+    if (triplet) {
+      if (P >= 2) incidentDef = G4He3::Definition();
+      else incidentDef = G4Triton::Definition();
+    } else if (P == 2) incidentDef = PDGtoG4Particle(kPdgClusterPP);
     else if (N == 2) incidentDef = PDGtoG4Particle(kPdgClusterNN);
     else if (P == 1 && N == 1) incidentDef = PDGtoG4Particle(kPdgClusterNP);
     
@@ -546,6 +560,27 @@ void HG4BertCascIntranuke::TransportHadrons(GHepRecord * evrec) const
     // Now the single hadrons
     int Nhad = cascadeOutput.numberOfOutgoingParticles();
     const std::vector<G4InuclElementaryParticle>& outgoingHadrons = cascadeOutput.getOutgoingParticles();
+
+    // On exhaustion Geant4 returns its input projectile and target. A
+    // bookkeeping cluster is not an emitted particle: restore the actual
+    // unscattered tracks and the original residual in that case.
+    if (valencia2020 && struckNucleon && pdg::IsNucleonCluster(struckNucleon->Pdg()) &&
+        Nsec >= 2 && Nhad == 1 && Nfrag == 1 &&
+        outgoingHadrons.front().getModel() == G4InuclParticle::bullet &&
+        outgoingHadrons.front().getDefinition() == incidentDef &&
+        outgoingFragments.front().getA() == remNucl->A() &&
+        outgoingFragments.front().getZ() == remNucl->Z()) {
+      for (int i : Postion_evrec) {
+        GHepParticle escaped(*evrec->Particle(i));
+        escaped.SetFirstMother(i);
+        escaped.SetLastMother(-1);
+        escaped.SetStatus(kIStStableFinalState);
+        evrec->Particle(i)->SetRescatterCode(1);
+        evrec->AddParticle(escaped);
+      }
+      // The original residual is already a stable particle.
+      return;
+    }
 
     int mother1=Postion_evrec.at(0);
     int mother2(0);
