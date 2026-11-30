@@ -68,6 +68,7 @@
 #include "Physics/HadronTransport/Intranuke2018.h"
 #include "Physics/HadronTransport/HNIntranuke2018.h"
 #include "Physics/HadronTransport/INukeException.h"
+#include "Physics/HadronTransport/Valencia2020PionAbsorption.h"
 #include "Physics/HadronTransport/INukeHadroData2018.h"
 #include "Physics/HadronTransport/INukeUtils2018.h"
 #include "Framework/Interaction/Interaction.h"
@@ -464,6 +465,13 @@ void HNIntranuke2018::AbsorbHN(
         << "AbsorbHN() cannot handle probe: " << pdgc;
       return;
     }
+
+  if (ev->Summary() && ev->Summary()->ExclTag().IsValencia2020()) {
+    utils::AbsorbValencia2020Pion(*ev, *p, t1code, t2code, scode, s2code,
+        *fHadroData2018, utils::intranuke2018::TwoBodyKinematics,
+        fDoFermi, fFermiFac, *fNuclmodel, fRemnA, fRemnZ, fRemnP4);
+    return;
+  }
 
   // assign proper masses
   M1   = pLib->Find(pcode) ->Mass();
