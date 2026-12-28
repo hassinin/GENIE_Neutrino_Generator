@@ -660,6 +660,7 @@ void ConvertToGST(void)
     bool is_amnugamma = proc_info.IsAMNuGamma();
     bool is_hnl       = proc_info.IsHNLDecay();
     bool is_norm      = proc_info.IsNorm();
+    bool is_spp       = proc_info.IsSinglePion();
     
     if (!hitnucl && neutrino) {
         assert(is_coh || is_imd || is_imdanh || is_nuel | is_amnugamma || is_coh_el || is_hnl || is_norm);
@@ -764,7 +765,7 @@ void ConvertToGST(void)
     // Only for QEL/RES/DIS/COH/MEC events
     // Edit: Add in HNL events
     //
-    bool study_hadsyst = (is_qel || is_res || is_dis || is_coh || is_dfr || is_mec || is_singlek || is_hnl);
+    bool study_hadsyst = (is_qel || is_res || is_dis || is_coh || is_dfr || is_mec || is_singlek || is_hnl || is_spp);
     
     //
     TObjArrayIter piter(&event);
@@ -905,6 +906,18 @@ void ConvertToGST(void)
 	    }
 	  }
 	}      
+	if(is_spp){
+	  // SPPEventGenerator attaches the primary nucleon and pion directly to the
+	  // hit nucleon.
+	  int hit_nucleon = event.HitNucleonPosition();
+	  while( (p = (GHepParticle *) piter_prim.Next()) ){
+	    ip++;
+	    if(hit_nucleon >= 0 && p->FirstMother()==hit_nucleon &&
+	       p->Status()==kIStHadronInTheNucleus) {
+	      prim_had_syst.push_back(ip);
+	    }
+	  }
+	}
 	if(is_mec){
 	  while( (p = (GHepParticle *) piter_prim.Next()) ){
 	    ip++;      
