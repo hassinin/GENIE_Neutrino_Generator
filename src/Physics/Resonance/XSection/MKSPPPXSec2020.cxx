@@ -1371,7 +1371,7 @@ bool MKSPPPXSec2020::ValidKinematics(const Interaction * interaction) const
   if (W < Wl.min || W > Wl.max)
     return false;
 
-  if (Q2 < Q2l.min || Q2 > Q2l.max)
+  if (Q2l.max <= Q2l.min || Q2 < Q2l.min || Q2 > Q2l.max)
     return false;
 
   return true;

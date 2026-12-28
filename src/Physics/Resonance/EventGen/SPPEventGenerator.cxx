@@ -517,6 +517,7 @@ double genie::utils::gsl::d4XSecMK_dWQ2CosThetaPhi_E::DoEval(const double * xin)
   fInteraction->KinePtr()->SetW(W);
    
   Range1D_t Q2l = kps->Q2Lim_W_SPP_iso(); 
+  if (Q2l.max <= Q2l.min) return 0.;
   double Q2 = Q2l.min + (Q2l.max - Q2l.min)*xin[1];
   fInteraction->KinePtr()->SetQ2(Q2);
   

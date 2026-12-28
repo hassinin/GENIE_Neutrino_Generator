@@ -1172,7 +1172,11 @@ Range1D_t KPhaseSpace::Q2Lim_W_SPP_iso(bool isMassless) const
   double Pi_CM  = (Ei_CM - mli)<0?0:TMath::Sqrt(Ei_CM*Ei_CM - mli2);
   double Pf_CM  = (Ef_CM - mfi)<0?0:TMath::Sqrt(Ef_CM*Ef_CM - mfi2);
   // kinematic Q2-limits
-  Q2l.min = 2*(Ei_CM*Ef_CM - Pi_CM*Pf_CM) - mli2 - mfi2;
+  // WLim_SPP_iso calculates the maximum of W with the mass of the hit nucleon, and this
+  // function uses the average nucleon mass. For a neutron, W can therefore be slightly
+  // above the largest W allowed here. If the outgoing lepton is a neutrino or an electron,
+  // the lower limit can then be negative, and its square root NaN.
+  Q2l.min = TMath::Max(0., 2*(Ei_CM*Ef_CM - Pi_CM*Pf_CM) - mli2 - mfi2);
   Q2l.max = 2*(Ei_CM*Ef_CM + Pi_CM*Pf_CM) - mli2 - mfi2;
   
   if ( (Q2l.max - Q2l.min) < (Q2l.max + Q2l.min)*std::numeric_limits<double>::epsilon() )

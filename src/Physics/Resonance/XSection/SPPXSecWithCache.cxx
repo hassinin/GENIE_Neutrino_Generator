@@ -266,6 +266,7 @@ double genie::utils::gsl::d3XSecMK_dWQ2CosTheta_E::DoEval(const double * xin) co
   fInteraction->KinePtr()->SetW(TMath::Sqrt(W2));
    
   Range1D_t Q2l = kps->Q2Lim_W_SPP_iso(); 
+  if (Q2l.max <= Q2l.min) return 0.;
    
   double sqrt_Q2 = TMath::Sqrt(Q2l.min) + ( TMath::Sqrt(Q2l.max) - TMath::Sqrt(Q2l.min) )*xin[1];
   fInteraction->KinePtr()->SetQ2(sqrt_Q2*sqrt_Q2);
