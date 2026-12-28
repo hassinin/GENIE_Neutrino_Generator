@@ -51,6 +51,7 @@ int genie::utils::ghep::NeutReactionCode(const GHepRecord * event)
   bool is_qel   = proc.IsQuasiElastic();
   bool is_dis   = proc.IsDeepInelastic();
   bool is_res   = proc.IsResonant();
+  bool is_spp   = proc.IsSinglePion();
   bool is_coh_pr = proc.IsCoherentProduction();
   bool is_ve    = proc.IsNuElectronElastic();
   bool is_mec   = proc.IsMEC();
@@ -101,11 +102,11 @@ int genie::utils::ghep::NeutReactionCode(const GHepRecord * event)
   else if (is_dis && W_gt_2 && is_cc && is_nubar) evtype = -26;
   else if (is_dis && W_gt_2 && is_nc && is_nubar) evtype = -46;
 
-  // resonance or dis with W < 2 GeV or single kaon
+  // resonance, single pion, dis with W < 2 GeV or single kaon
   //
-  else if ( is_res || (is_dis && !W_gt_2) || is_ask ) {
+  else if ( is_res || is_spp || (is_dis && !W_gt_2) || is_ask ) {
 
-     LOG("GHepUtils", pNOTICE) << "Current event is RES or DIS with W<2";
+     LOG("GHepUtils", pNOTICE) << "Current event is RES, single pion or DIS with W<2";
 
      // check the number of pions and nucleons in the primary hadronic system
      // (_before_ intranuclear rescattering)
@@ -135,6 +136,10 @@ int genie::utils::ghep::NeutReactionCode(const GHepRecord * event)
                ( nuclear_target && ghep_ist==kIStHadronInTheNucleus) ||
                (!nuclear_target && decayed) ||
                (!nuclear_target && ghep_ist==kIStStableFinalState && !parent_included);
+
+         // With hN FSI, rescattered hadrons are also marked 'hadron in the nucleus'. For
+         // exclusive single-pion events keep only the struck nucleon's daughters, as gntpc does.
+         if(is_spp && nuclear_target && ghep_fm != event->HitNucleonPosition()) count_it = false;
 
          if(!count_it) continue;
 
@@ -304,7 +309,7 @@ int genie::utils::ghep::NuanceReactionCode(const GHepRecord * event)
   else if (proc.IsCoherentProduction() && proc.IsWeakCC()) evtype = 97;
   else if (proc.IsNuElectronElastic())                 evtype = 98;
   else if (proc.IsInverseMuDecay())                    evtype = 99;
-  else if (proc.IsResonant()) {
+  else if (proc.IsResonant() || proc.IsSinglePion()) {
      int nn=0, np=0, npi0=0, npip=0, npim=0;
      bool nuclear_target = init.Tgt().IsNucleus();
      GHepStatus_t matched_ist = (nuclear_target) ?
@@ -317,6 +322,10 @@ int genie::utils::ghep::NuanceReactionCode(const GHepRecord * event)
      {
          GHepStatus_t ghep_ist = (GHepStatus_t) p->Status();
          if(ghep_ist != matched_ist) continue;
+         // With hN FSI, rescattered hadrons are also marked 'hadron in the nucleus'. For
+         // exclusive single-pion events keep only the struck nucleon's daughters.
+         if(proc.IsSinglePion() && nuclear_target &&
+            p->FirstMother() != event->HitNucleonPosition()) continue;
 
          int ghep_pdgc = p->Pdg();
          if(ghep_pdgc == kPdgProton ) np++;
