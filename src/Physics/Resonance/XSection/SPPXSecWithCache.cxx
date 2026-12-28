@@ -144,6 +144,9 @@ void SPPXSecWithCache::CacheResExcitationXSec(const Interaction * in) const
   for(int i=0; i<nka; i++) {
     E[i+nkb] = TMath::Power(10., TMath::Log10(E0) + i*dEa);
   }
+  // Force the last knot to Emax, as XSecSplineList does. Rounding can otherwise put it
+  // just below Emax, and the cached spline then gives 0 at Emax.
+  E[nknots-1] = Emax;
   
   // Compute cross sections at the given set of energies
   for(int ie=0; ie<nknots; ie++) {
