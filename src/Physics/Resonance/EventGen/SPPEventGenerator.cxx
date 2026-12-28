@@ -117,7 +117,7 @@ void SPPEventGenerator::ProcessEventRecord(GHepRecord * evrec) const
   fXSecModel = evg->CrossSectionAlg();
   
   // function gives differential cross section and depends on reduced variables W,Q2,cos(theta) and phi -> 1
-  genie::utils::gsl::d4XSecMK_dWQ2CosThetaPhi_E * f   = new genie::utils::gsl::d4XSecMK_dWQ2CosThetaPhi_E(fXSecModel, interaction, fWcut);
+  genie::utils::gsl::d4XSecMK_dWQ2CosThetaPhi_E density(fXSecModel, interaction, fWcut);
   
   //-- Get the random number generators
   RandomGen * rnd = RandomGen::Instance();
@@ -156,7 +156,7 @@ void SPPEventGenerator::ProcessEventRecord(GHepRecord * evrec) const
      
      
      //-- Computing cross section for the current kinematics
-     xsec = -(*f)(xin);
+     xsec = -density(xin);
      
      //-- Decide whether to accept the current kinematics
      if(!fGenerateUniformly)
@@ -287,9 +287,6 @@ void SPPEventGenerator::ProcessEventRecord(GHepRecord * evrec) const
   // add final pion
   evrec->AddParticle(this->GetFinalPionPdgCode(interaction), ist, evrec->HitNucleonPosition(), -1, -1, -1, pi_isb, x4l);
   
-  delete f;
-  
-
   return;
 
 }
@@ -431,6 +428,7 @@ double SPPEventGenerator::ComputeMaxXSec(const Interaction * interaction) const
   double x1min = (MR - WR - Wl.min)/dW;
   if (x1min > 1)
   {
+     delete min;
      delete f;
      return -fSafetyFactor*min_xsec;
   }
@@ -438,6 +436,7 @@ double SPPEventGenerator::ComputeMaxXSec(const Interaction * interaction) const
   double x1max = (MR + WR - Wl.min)/dW;
   if (x1max < 0)
   {
+     delete min;
      delete f;
      return -fSafetyFactor*min_xsec;
   }
@@ -473,6 +472,7 @@ double SPPEventGenerator::ComputeMaxXSec(const Interaction * interaction) const
     }
   }  
   
+  delete min;
   delete f;
 
   return -fSafetyFactor*min_xsec;
