@@ -432,14 +432,14 @@ double SPPEventGenerator::ComputeMaxXSec(const Interaction * interaction) const
   if (x1min > 1)
   {
      delete f;
-     return -min_xsec;
+     return -fSafetyFactor*min_xsec;
   }
   x1min = x1min<0?0:x1min;
   double x1max = (MR + WR - Wl.min)/dW;
   if (x1max < 0)
   {
      delete f;
-     return -min_xsec;
+     return -fSafetyFactor*min_xsec;
   }
   x1max = x1max>1?1:x1max;
   if (x1 < x1min || x1 > x1max) x1=0.5*(x1min + x1max);
