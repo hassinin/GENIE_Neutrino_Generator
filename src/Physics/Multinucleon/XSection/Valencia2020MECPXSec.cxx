@@ -172,8 +172,9 @@ void Valencia2020MECPXSec::RawChannelCrossSections(
     if (fNuWroW4SinTheta) {
       // Native NuWro mec_kind=6 writes sin^2(theta) where
       // the exact contraction L_mu_nu q^mu q^nu = m_l^2 (k.k') gives
-      // sin^2(theta/2) in the massive-lepton W4 term. This adds the
-      // difference for configurations that select the native W4 term.
+      // sin^2(theta/2) in the massive-lepton W4 term (Nieves et al.,
+      // Phys. Rev. C 72, 019902, erratum to Eq. 10). Add the difference
+      // only for configurations reproducing the legacy NuWro result.
       const double w4 = .5*(tensor->zz(omega,Q3).real()
                           -tensor->xx(omega,Q3).real())/(Q3*Q3);
       result += 2./kPi*pl*El*kGF2*ml*ml*w4*(1.-cos_l*cos_l-.5*(1.-cos_l));

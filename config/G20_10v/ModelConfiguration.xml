@@ -134,9 +134,8 @@ University of Liverpool
   <param type="alg" name="XSecModel@genie::EventGenerator/DFR-NC">         genie::ReinDFRPXSec/Default           </param>
 
   <!-- <param type="alg" name="XSecModel@genie::EventGenerator/MEC-CC">         genie::NievesSimoVacasMECPXSec2016/Default </param> -->
-  <!-- Native NuWro mec_kind=6 primary rates and nucleons, followed by the
-       configured GENIE transport. Use splines keyed to this algorithm. -->
-  <param type="alg" name="XSecModel@genie::EventGenerator/MEC-CC">         genie::Valencia2020MECPXSec/NuWroNative </param>
+  <!-- Exact W4 lepton contraction with the native mec_kind=6 hadronic prescription. -->
+  <param type="alg" name="XSecModel@genie::EventGenerator/MEC-CC">         genie::Valencia2020MECPXSec/NuWroNativeExactW4 </param>
 
   <param type="alg" name="XSecModel@genie::EventGenerator/MEC-NC">         genie::EmpiricalMECPXSec2015/Default  </param>
   <param type="alg" name="XSecModel@genie::EventGenerator/MEC-EM">         genie::EmpiricalMECPXSec2015/Default  </param>

@@ -2,7 +2,7 @@
 
 <alg_conf>
 
-<!-- The tune selects NuWroNative through the MEC-CC cross-section binding. -->
+<!-- The tune selects the native hadronic prescription through the MEC-CC binding. -->
 
 <!--
 Configuration for MECGenerator

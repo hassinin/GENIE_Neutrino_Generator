@@ -67,4 +67,12 @@
     <param type="bool" name="NuWroW4SinTheta"> true </param>
   </param_set>
 
+  <!-- Production tune: same hadronic prescription and energy shift as
+       NuWroNative, with the exact massive-lepton W4 contraction. -->
+  <param_set name="NuWroNativeExactW4">
+    <param type="string" name="EnergyShiftPrescription"> NuWro </param>
+    <param type="string" name="PreFSIPrescription"> NuWroNative </param>
+    <param type="bool" name="NuWroW4SinTheta"> false </param>
+  </param_set>
+
 </alg_conf>
