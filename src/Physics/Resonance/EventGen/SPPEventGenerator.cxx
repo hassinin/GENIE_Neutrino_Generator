@@ -256,6 +256,15 @@ void SPPEventGenerator::ProcessEventRecord(GHepRecord * evrec) const
   p2_isb.Rotate(rot_angle, rot_vect);
   pi_isb.Rotate(rot_angle, rot_vect);
 
+  // The isobaric frame above puts the lepton at a fixed azimuth, and the cross section
+  // is already integrated over it. Rotate the event by a random angle about the neutrino
+  // direction in the hit nucleon rest frame.
+  const double azimuth = 2*kPi*rnd->RndKine().Rndm();
+  const TVector3 beam = k1_HNRF.Vect().Unit();
+  k2_isb.Rotate(azimuth, beam);
+  p2_isb.Rotate(azimuth, beam);
+  pi_isb.Rotate(azimuth, beam);
+
   // boost to laboratory frame
   boost = p1.BoostVector();
   k2_isb.Boost(boost);
