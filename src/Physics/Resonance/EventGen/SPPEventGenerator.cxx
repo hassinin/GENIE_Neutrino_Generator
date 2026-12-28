@@ -198,18 +198,21 @@ void SPPEventGenerator::ProcessEventRecord(GHepRecord * evrec) const
   double x=-1, y=-1;
   kinematics::WQ2toXY(Ev,M,W,Q2,x,y);
   
+  // The rejection density contains a coordinate Jacobian and is in 10^-38 cm^2.
+  // Store the physical differential cross section in GENIE natural units.
+  const double jacobian = (Wl.max-Wl.min)*(Q2l.max-Q2l.min)*4*kPi;
+  const double differential = xsec * (1E-38 * units::cm2) / jacobian;
   if(fGenerateUniformly)
   {
-    double vol     = (Wl.max-Wl.min)*(Q2l.max-Q2l.min)*4*kPi;
     double totxsec = evrec->XSec();
-    double wght    = (vol/totxsec)*xsec;
+    double wght    = (jacobian/totxsec)*differential;
     wght *= evrec->Weight();
     evrec->SetWeight(wght);
   }
 
 
   // set the cross section for the selected kinematics
-  evrec->SetDiffXSec(xsec,kPSWQ2ctpphipfE);
+  evrec->SetDiffXSec(differential,kPSWQ2ctpphipfE);
 
   // lock selected kinematics & clear running values
   interaction->KinePtr()->SetQ2(Q2, true);
@@ -518,7 +521,7 @@ double genie::utils::gsl::d4XSecMK_dWQ2CosThetaPhi_E::DoEval(const double * xin)
 {
 
 // outputs:
-//   differential cross section [10^-38 cm^2/GeV^3] for resonance single pion production production
+//   minus the differential cross section times the Jacobian of the variables xin [10^-38 cm^2]
 //
   if (isZero) return 0.;
   
