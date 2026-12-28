@@ -187,7 +187,7 @@ void SPPXSecWithCache::CacheResExcitationXSec(const Interaction * in) const
     
     SLOG("SPPCache", pNOTICE)
       << "SPP XSec (Ch:" << SppChannel::AsString(spp_channel) << nc_nuc  << nu_code
-      << ", E="<< Ev << ") = "<< xsec << " x 1E-38 cm^2";
+      << ", E="<< Ev << ") = "<< xsec/(1E-38 * units::cm2) << " x 1E-38 cm^2";
   }//spline knots
   
   // Build the spline

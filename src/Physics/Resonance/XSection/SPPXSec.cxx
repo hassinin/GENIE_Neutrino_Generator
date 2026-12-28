@@ -196,7 +196,7 @@ double SPPXSec::Integrate(
       
     SLOG("SPPXSec", pNOTICE)
       << "XSec[Channel: " << SppChannel::AsString(spp_channel) << nc_nuc  << nu_pdgc
-      << "]  (E="<< Enu << " GeV) = " << xsec << " x 1E-38 cm^2";
+      << "]  (E="<< Enu << " GeV) = " << xsec/(1E-38 * units::cm2) << " x 1E-38 cm^2";
     return xsec;
   }
   return 0;
