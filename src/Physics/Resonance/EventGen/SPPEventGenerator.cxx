@@ -78,8 +78,7 @@ void SPPEventGenerator::ProcessEventRecord(GHepRecord * evrec) const
   const KPhaseSpace& kps = interaction->PhaseSpace();
 
   // Access the target from the interaction summary
-  //const Target & tgt = init_state.Tgt();
-  Target * tgt = interaction -> InitStatePtr()->TgtPtr();
+  const Target & tgt = init_state.Tgt();
   
   // get masses of nucleon and pion
   PDGLibrary * pdglib = PDGLibrary::Instance();
@@ -98,18 +97,31 @@ void SPPEventGenerator::ProcessEventRecord(GHepRecord * evrec) const
   delete tempNeutrino;
   // 4-momentum of hit nucleon in lab frame
   TLorentzVector p1(*(evrec->HitNucleon())->P4());
-  TLorentzVector p1_copy(p1);
-  // set temporarily initial nucleon on shell
-  p1.SetE(TMath::Sqrt(p1.P()*p1.P() + M*M));
-  tgt->SetHitNucP4(p1);
+  // invariant mass of hit nucleon
+  // note: hit nucleon can be off the mass-shell
+  double Mi  = p1.M();
+  double Mi2 = Mi*Mi;
   
   // neutrino 4-momentun in nucleon rest frame
   TLorentzVector k1_HNRF = k1;
   k1_HNRF.Boost(-p1.BoostVector());
   // neutrino energy in nucleon rest frame
   double Ev = k1_HNRF.E();
-  // initial nucleon 4-momentun in nucleon rest frame
-  TLorentzVector p1_HNRF(0,0,0,M);
+
+  //-- Get the limits of W. The energy of a bound nucleon can be too low to produce
+  //   a nucleon and a pion, even if Ev is above the threshold for a free nucleon.
+  Range1D_t Wl  = kps.WLim_SPP_iso();
+  if (Wl.max <= Wl.min)
+  {
+     LOG("SPPEventGen", pNOTICE) << "No available phase space for the hit nucleon";
+     evrec->EventFlags()->SetBitNumber(kBelowThrNRF, true);
+     genie::exceptions::EVGThreadException exception;
+     exception.SetReason("No available phase space");
+     exception.SwitchOnFastForward();
+     throw exception;
+  }
+  if (fWcut >= Wl.min)
+    Wl.max = TMath::Min(fWcut,Wl.max);
   
   //-- Access cross section algorithm for running thread
   RunningThreadInfo * rtinfo = RunningThreadInfo::Instance();
@@ -182,12 +194,9 @@ void SPPEventGenerator::ProcessEventRecord(GHepRecord * evrec) const
    }
 
   // W,Q2,cos(theta) and phi from reduced variables
-  Range1D_t Wl  = kps.WLim_SPP_iso();
-  if (fWcut >= Wl.min)
-    Wl.max = TMath::Min(fWcut,Wl.max);
-  Range1D_t Q2l = kps.Q2Lim_W_SPP_iso();
   double W  = Wl.min + (Wl.max - Wl.min)*xin[0];
   interaction->KinePtr()->SetW(W);
+  Range1D_t Q2l = kinematics::InelQ2Lim_W(Ev, Mi, ml, W, 0.);
   double Q2 = Q2l.min + (Q2l.max - Q2l.min)*xin[1];
   double CosTheta_isb = -1. + 2.*xin[2];
   double SinTheta_isb = (1 - CosTheta_isb*CosTheta_isb)<0?0:TMath::Sqrt(1 - CosTheta_isb*CosTheta_isb);
@@ -196,7 +205,7 @@ void SPPEventGenerator::ProcessEventRecord(GHepRecord * evrec) const
   
   // compute x,y for selected W,Q2
   double x=-1, y=-1;
-  kinematics::WQ2toXY(Ev,M,W,Q2,x,y);
+  kinematics::WQ2toXY(Ev,Mi,W,Q2,x,y);
   
   // The rejection density contains a coordinate Jacobian and is in 10^-38 cm^2.
   // Store the physical differential cross section in GENIE natural units.
@@ -224,16 +233,16 @@ void SPPEventGenerator::ProcessEventRecord(GHepRecord * evrec) const
   
   double W2 = W*W;
   // Kinematical values of all participating particles in the isobaric frame
-  double Enu_isb = (Ev*M - (ml2 + Q2)/2)/W;
-  double El_isb  = (Ev*M - (ml2 + W2 - M2)/2)/W;
-  double v_isb   = (W2 - M2 - Q2)/2/W;
+  double Enu_isb = (Ev*Mi - (ml2 + Q2)/2)/W;
+  double El_isb  = (Ev*Mi - (ml2 + W2 - Mi2)/2)/W;
+  double v_isb   = (W2 - Mi2 - Q2)/2/W;
   double q_isb   = TMath::Sqrt(v_isb*v_isb + Q2);
   double kz1_isb = 0.5*(q_isb+(Enu_isb*Enu_isb - El_isb*El_isb + ml2)/q_isb);
   double kz2_isb = kz1_isb - q_isb;
   double kx1_isb = (Enu_isb*Enu_isb - kz1_isb*kz1_isb)<0?0:TMath::Sqrt(Enu_isb*Enu_isb - kz1_isb*kz1_isb);
   double Epi_isb = (W2 + mpi2 - M2)/W/2;
   double ppi_isb = (Epi_isb - mpi)<0?0:TMath::Sqrt(Epi_isb*Epi_isb - mpi2);
-  double E1_isb  = (W2 + Q2 + M2)/2/W;
+  double E1_isb  = (W2 + Q2 + Mi2)/2/W;
   double E2_isb  = W - Epi_isb;
   
   // 4-momentum of all particles in the isobaric frame
@@ -273,15 +282,12 @@ void SPPEventGenerator::ProcessEventRecord(GHepRecord * evrec) const
   k2_isb.Boost(boost);
   p2_isb.Boost(boost);
   pi_isb.Boost(boost);
-  
-  
-  tgt->SetHitNucP4(p1_copy);
 
   TLorentzVector x4l(*(evrec->Probe())->X4());
   // add final lepton
   evrec->AddParticle(interaction->FSPrimLeptonPdg(), kIStStableFinalState, evrec->ProbePosition(), -1, -1, -1, k2_isb, x4l);
   
-  GHepStatus_t ist = (tgt->IsNucleus()) ? kIStHadronInTheNucleus : kIStStableFinalState;
+  GHepStatus_t ist = (tgt.IsNucleus()) ? kIStHadronInTheNucleus : kIStStableFinalState;
   // add final nucleon
   evrec->AddParticle(this->GetRecoilNucleonPdgCode(interaction), ist, evrec->HitNucleonPosition(), -1, -1, -1, p2_isb, x4l);
   // add final pion
@@ -350,8 +356,20 @@ void SPPEventGenerator::LoadConfig(void)
 
 }
 //____________________________________________________________________________
-double SPPEventGenerator::ComputeMaxXSec(const Interaction * interaction) const
+double SPPEventGenerator::ComputeMaxXSec(const Interaction * in) const
 {
+   // The maximum is cached as a function of the neutrino energy in the hit nucleon rest
+   // frame only, so it must not depend on the binding of the current nucleon. Compute it
+   // for a nucleon on the mass shell with the same velocity. The neutrino energy in its
+   // rest frame is the same, and its limits of W and Q2 include those of a bound nucleon.
+   PDGLibrary * pdglib = PDGLibrary::Instance();
+   double M = (pdglib->Find(kPdgProton)->Mass() + pdglib->Find(kPdgNeutron)->Mass())/2;
+   Interaction on_shell(*in);
+   TLorentzVector p4(in->InitState().Tgt().HitNucP4());
+   p4 *= M/p4.M();
+   on_shell.InitStatePtr()->TgtPtr()->SetHitNucP4(p4);
+   const Interaction * interaction = &on_shell;
+
    KPhaseSpace * kps = interaction->PhaseSpacePtr();
    Range1D_t Wl = kps->WLim_SPP_iso();
    ROOT::Math::Minimizer * min = ROOT::Math::Factory::CreateMinimizer("Minuit", "Minimize");
@@ -491,12 +509,14 @@ ROOT::Math::IBaseFunctionMultiDim(), fModel(m), fWcut(wcut)
   fInteraction->SetBit(kISkipProcessChk);
   fInteraction->SetBit(kISkipKinematicChk);
   
-  kps = fInteraction->PhaseSpacePtr();
+  const KPhaseSpace * kps = fInteraction->PhaseSpacePtr();
   
   // Get kinematical parameters
   const InitialState & init_state = interaction -> InitState();
-  double Enu = init_state.ProbeE(kRfHitNucRest);
-
+  Enu = init_state.ProbeE(kRfHitNucRest);
+  // note: hit nucleon can be off the mass-shell
+  Mi  = init_state.Tgt().HitNucP4().M();
+  ml  = interaction->FSPrimLepton()->Mass();
 
   if (Enu < kps->Threshold_SPP_iso())
   {
@@ -505,6 +525,11 @@ ROOT::Math::IBaseFunctionMultiDim(), fModel(m), fWcut(wcut)
   }
   
   Wl  = kps->WLim_SPP_iso();
+  if (Wl.max <= Wl.min)
+  {
+    isZero = true;
+    return;
+  }
   if (fWcut >= Wl.min)
     Wl.max = TMath::Min(fWcut,Wl.max);
   
@@ -528,7 +553,7 @@ double genie::utils::gsl::d4XSecMK_dWQ2CosThetaPhi_E::DoEval(const double * xin)
   double W  = Wl.min + (Wl.max - Wl.min)*xin[0];
   fInteraction->KinePtr()->SetW(W);
    
-  Range1D_t Q2l = kps->Q2Lim_W_SPP_iso(); 
+  Range1D_t Q2l = kinematics::InelQ2Lim_W(Enu, Mi, ml, W, 0.);
   if (Q2l.max <= Q2l.min) return 0.;
   double Q2 = Q2l.min + (Q2l.max - Q2l.min)*xin[1];
   fInteraction->KinePtr()->SetQ2(Q2);

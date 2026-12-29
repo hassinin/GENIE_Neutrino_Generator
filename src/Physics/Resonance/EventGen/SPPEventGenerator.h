@@ -142,7 +142,9 @@ private:
   Range1D_t Wl;
   double fWcut;
   bool isZero;
-  KPhaseSpace * kps;
+  double Enu;  ///< neutrino energy in the hit nucleon rest frame
+  double Mi;   ///< invariant mass of the hit nucleon, which can be off the mass shell
+  double ml;   ///< mass of the final lepton
 };
 
 
